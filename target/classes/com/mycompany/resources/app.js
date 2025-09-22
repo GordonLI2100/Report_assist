@@ -15,6 +15,8 @@ let selectedFile = null;
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
+    // Force light theme by default
+    document.body.setAttribute('data-theme', 'light');
     initializeEventListeners();
     updateConnectionStatus();
 });
