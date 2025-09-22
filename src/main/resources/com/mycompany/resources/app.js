@@ -8,15 +8,19 @@ const imageInput = document.getElementById('imageInput');
 const attachmentPreview = document.getElementById('attachmentPreview');
 const attachmentName = document.getElementById('attachmentName');
 const removeAttachment = document.getElementById('removeAttachment');
+const chatWindow = document.getElementById('chatWindow');
+const chatLauncher = document.getElementById('chatLauncher');
 
 // State
 let isWaitingForResponse = false;
 let selectedFile = null;
+let isChatOpen = false;
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
     // Force light theme by default
     document.body.setAttribute('data-theme', 'light');
+    ensureChatClosed();
     initializeEventListeners();
     updateConnectionStatus();
 });
@@ -65,6 +69,15 @@ function initializeEventListeners() {
         const files = e.dataTransfer.files;
         if (files.length > 0) {
             handleFileSelect({ target: { files } });
+        }
+    });
+
+    // Chat window controls
+    chatLauncher.addEventListener('click', toggleChatWindow);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isChatOpen) {
+            closeChatWindow();
         }
     });
 }
@@ -217,12 +230,8 @@ async function resetChat() {
         });
 
         if (response.ok) {
-            // Clear all messages except the initial bot message
-            const initialMessage = chatMessages.querySelector('.message-wrapper');
+            // Clear existing messages from the panel
             chatMessages.innerHTML = '';
-            if (initialMessage) {
-                chatMessages.appendChild(initialMessage);
-            }
 
             // Add a confirmation message
             addMessage('Chat has been reset. How can I help you?', 'bot');
@@ -269,6 +278,45 @@ function fileToBase64(file) {
 function updateSendButtonState() {
     sendButton.disabled = isWaitingForResponse;
     chatInput.disabled = isWaitingForResponse;
+}
+
+function openChatWindow() {
+    if (isChatOpen) return;
+
+    chatWindow.hidden = false;
+    chatWindow.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'true');
+    isChatOpen = true;
+    chatInput.focus();
+    scrollToBottom();
+}
+
+function closeChatWindow() {
+    if (!isChatOpen) return;
+
+    chatWindow.hidden = true;
+    chatWindow.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'false');
+    isChatOpen = false;
+    chatLauncher.focus();
+}
+
+function ensureChatClosed() {
+    chatWindow.hidden = true;
+    chatWindow.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'false');
+    isChatOpen = false;
+}
+
+function toggleChatWindow() {
+    if (isChatOpen) {
+        closeChatWindow();
+    } else {
+        openChatWindow();
+    }
 }
 
 // Update connection status

@@ -11,14 +11,28 @@
 </head>
 <body data-theme="light">
 
-    <!-- Report + Chat Layout Container -->
+    <!-- Report Container -->
     <div class="page-container">
         <div class="report-container">
             <iframe id="reportFrame" src="Test_folder/Analysis_Report.html" title="Analysis Report"></iframe>
         </div>
+    </div>
 
-        <!-- Chat Interface Container -->
-        <div class="chat-container">
+    <!-- Chat Launcher Button -->
+    <button class="chat-launcher" id="chatLauncher" type="button" aria-label="Open chat" aria-expanded="false" aria-controls="chatWindow">
+        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-3.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 7.5 7.5z"></path></svg>
+    </button>
+
+    <!-- Floating Chat Window -->
+    <div class="chat-container" id="chatWindow" role="dialog" aria-label="Chat assistant" aria-hidden="true" hidden>
+        <div class="chat-header">
+            <h2 class="chat-title">Chat Assistant</h2>
+            <div class="header-actions">
+                <button class="icon-button" id="resetButton" aria-label="Reset chat">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"></path><path d="M1 14l5.36 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                </button>
+            </div>
+        </div>
 
         <div id="connection-status"></div>
 
@@ -37,9 +51,6 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 1 1 5.66 5.66l-9.2 9.19a2 2 0 1 1-2.83-2.83l8.49-8.48"/></svg>
             </button>
             <div class="right-actions">
-                <button class="icon-button" id="resetButton" aria-label="Reset chat">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10"></path><path d="M1 14l5.36 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                </button>
                 <button class="send-button" id="sendButton" aria-label="Send message">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                 </button>
