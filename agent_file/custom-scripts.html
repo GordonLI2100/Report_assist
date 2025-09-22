@@ -1,0 +1,126 @@
+
+<script>
+    function updateTheme(theme="dim") {
+
+        const body = document.body;
+        const pageInner = document.querySelector(".book .book-body .page-inner");
+        const withSum = document.querySelector(".book .book-summary");
+        const sections = document.querySelectorAll(".book .book-body .page-inner section.normal");
+        const navText = document.querySelectorAll(".book-summary nav#toc a");
+        const tags = ["h1", "h2", "h3", "p"];
+        const dataTables = document.querySelectorAll(".dataTables_wrapper");
+        withSum.style.zIndex = "1";
+     
+        if (theme == "light") {
+            if (pageInner) {
+                pageInner.style.background ="";
+                pageInner.style.color = "";
+            }
+            if (withSum) {
+                withSum.style.background = "";
+                withSum.style.color = "";
+                 withSum.style.boxShadow = "inset -10px 0 15px -10px rgba(0, 0, 0, 0.3)";
+            }
+            sections.forEach(section => {
+                section.style.background = "";
+                section.style.color = "";
+            });
+            navText.forEach(nav => {
+                nav.style.color = "";
+            });
+               tags.forEach(tag => {
+                const elements = document.querySelectorAll(tag);
+                elements.forEach(element => {
+                    element.style.color = "";
+                });
+            });
+           
+          dataTables.forEach(dataTable => {
+                dataTable.style.color = "";
+                 const elements = dataTable.querySelectorAll("*");
+                elements.forEach(element => {
+                    element.style.color = "";
+                });
+            });
+
+        }else if (theme == "dark") {
+            if (pageInner) {
+                pageInner.style.background = "#444444";
+                pageInner.style.color = "#e0e0e0";
+            }
+            if (withSum) {
+                withSum.style.background = "#444444";
+                withSum.style.color = "white";       
+                withSum.style.boxShadow = "inset -15px 0 15px -10px rgba(0, 0, 0, 0.5)";
+            }
+
+            sections.forEach(section => {
+                section.style.background = "#1e1e1e";
+                section.style.color = "#e0e0e0";
+            });
+ 
+           navText.forEach(nav => {
+                nav.style.color = "white";
+            });
+            
+            tags.forEach(tag => {
+                const elements = document.querySelectorAll(tag);
+                elements.forEach(element => {
+                    element.style.color = "";
+                });
+            });
+      
+             dataTables.forEach(dataTable => {
+                dataTable.style.color = "white";
+                 const elements = dataTable.querySelectorAll("*");
+                elements.forEach(element => {
+                    element.style.color = "white";
+                });
+            });
+
+        } else {
+
+    if (pageInner) {
+                pageInner.style.background =   "rgba(28, 36, 52, 1)";
+                pageInner.style.color = "#e0e0e0";
+            }
+            if (withSum) {
+                withSum.style.background = "rgba(28, 36, 52, 1)";
+                withSum.style.color = "white";       
+                withSum.style.boxShadow = "inset -15px 0 15px -10px rgba(0, 0, 0, 0.5)";
+            }
+
+            sections.forEach(section => {
+                section.style.background = "#071426";
+                section.style.color = "#e0e0e0";
+            });
+ 
+           navText.forEach(nav => {
+                nav.style.color = "white";
+            });
+            
+            tags.forEach(tag => {
+                const elements = document.querySelectorAll(tag);
+                elements.forEach(element => {
+                    element.style.color = "";
+                });
+            });
+      
+            
+             dataTables.forEach(dataTable => {
+                dataTable.style.color = "white";
+                 const elements = dataTable.querySelectorAll("*");
+                elements.forEach(element => {
+                    element.style.color = "white";
+                });
+            });  
+        }
+    }
+
+    window.updateTheme = updateTheme;
+
+    $(document).ready(function () {
+        updateTheme();
+    });
+</script>
+

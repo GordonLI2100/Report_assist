@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- Console appender for clean output -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Root logger - only show WARN and ERROR by default -->
+    <root level="WARN">
+        <appender-ref ref="CONSOLE" />
+    </root>
+
+    <!-- LangChain4j specific logging - reduce verbosity -->
+    <logger name="dev.langchain4j" level="INFO" />
+    <logger name="dev.ai4j.openai4j" level="INFO" />
+
+    <!-- Show debug logs only for our own classes -->
+    <logger name="com.mycompany.geminiai" level="DEBUG" />
+</configuration>

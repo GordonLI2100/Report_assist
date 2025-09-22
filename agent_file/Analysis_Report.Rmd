@@ -1,0 +1,338 @@
+---
+title: "Transcriptomics Data Analysis with ExpressAnalyst Pro"
+author: "ExpressAnalyst Pro User: gordon.li@xialab.ca"
+date: "2023-06-27"
+output:
+  rmdformats::robobook:
+    toc_depth: 3
+    css: ../../data/rmd_style.css
+    includes:
+      in_header: "custom-scripts.html"
+---
+**Completed**: `r date()`
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+
+
+## 1. Overview 
+
+Analysis of a single gene expression table involves four steps: data upload and annotation, data processing and normalization,
+            differential expression analysis, and functional enrichment analysis paired with interactive visual analytics. The initial data processing step encompasses 
+            the removal of outliers, filtering, and normalization. For differential expression, ExpressAnalyst offers interface to support 
+            both simple or complex study designs, employing methods from Limma, EdgeR, and DESeq2 R packages.
+
+For functional enrichment analysis, ExpressAnalyst supports both Over Representation Analysis (ORA) and Gene Set Enrichment Analysis (GSEA).
+            ORA is a straightforward method to detect gene sets or pathways that are over-represented within DE genes based on hypergeometric tests.
+            While GSEA uses the entire ranked gene lists to detect gene sets with subtle yet consistent changes based on a Kolmogorov-Smirnov test.
+            Various visual analytics methods enhance these results' interpretation, including volcano plot, heatmaps, enrichment network, ridgeline diagram, and 3D scatter plot.
+
+
+## 2. Data Processing 
+
+Data Processing stage includes several steps - Data Upload and Integrity Check, Data Annotation, Data Filtering and Normalization. 
+        These steps are important for downstream differential expression analysis and machine learning modeling.
+
+
+
+
+* ### Data upload and integrity check
+
+
+
+ExpressAnalyst accepts a table containing gene/protein abundance intensities (microarray) or counts (RNA-seq) uploaded as either comma-separated (.csv) 
+         or tab-delimited (.txt) format. Users have the option of either embedding metadata in the count table and uploading a single file, or formatting metadata in a separate table and uploading two files. The former strategy can be 
+         used for simple experimental designs with one or two metadata variables, while the latter is suitable for datasets with complex metadata
+
+The parameters that you chose are listed below:
+
+- Organism: ```M. musculus (mouse)
+```
+- Data type: ```RNA-Seq
+```
+- Gene IDs: ```Official Gene Symbol
+```
+- Gene-level summarization: ```sum
+```
+
+Here is the link of uploaded data: 
+<a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&download=data_original.csv" target="_blank">data\_original.csv</a>
+
+- Total number of metadata factors: ```13```
+- Discrete metadata factors: ```2 (Treatment, Sex)```
+- Continuous metadata factors: ```11 (liver_TG, liver_TC, liver_UC, liver_PC, plasma_TG, plasma_TC, plasma_HDL, plasma_UC, plasma_FFA, plasma_LDL, plasma_VLDL)```
+- Primary metadata factor: ```Treatment, which contains 2 groups including BPA, Control```.
+- NA values detected: ```plasma_UC (1), plasma_FFA (1)```
+<div style="text-align: right;"><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=metainfo" target="_top">Live Link</a> </div>
+```{r echo=FALSE}
+
+create_dt(meta.info.table, 'Table 1: Metadata Table')
+```
+* ### Data annotation
+
+
+The results of the data annotation are described below:
+
+- Number of uploaded features: ```
+24062
+```
+- Number of matched IDs: ```
+22693
+```
+- Percent matched: ```
+94.3
+```
+- Number of samples: ```
+16
+```
+
+Here is the link of annotated data: 
+<a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&download=data_annotated.csv" target="_blank">data\_annotated.csv</a>
+
+
+* ### Data filtering and normalization
+
+
+Filtering removes data that are unlikely to be informative or are simply erroneous.
+Normalization ensures that the distribution of expression values for each sample are similar across the entire experiment.
+It is crucial for statistically robust and reliable detection of transcriptional differences across treatment groups.
+Figures 3 and 4 summarize the data after normalization. The parameters that you chose for this section are summarized below:
+
+- Variance filter percentile: ```
+15
+```
+- Abundance filter percentile: ```
+5
+```
+- Normalization method: ```
+logcount
+```
+
+Here is the link of filtered and normalized data: 
+<a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&download=data_normalized.csv" target="_blank">data\_normalized.csv</a>
+
+
+* ### Graphical summaries of normalized data
+
+Below is a Principal Component Analysis (PCA) plot, which is a popular technique to project high-dimensional data into lower dimensions to visually 
+                identify patterns. It highlights similarities and differences between the different samples using linear transformation.
+* ### PCA Plot
+PCA (Principal Component Analysis) plots provide a visual summary of the variation in gene expression data across samples. 
+PCA plots are useful for detecting batch effects, technical artifacts, and ensuring data consistency across replicates and conditions. 
+PCA plots can also be used to identify outliers. Outliers in PCA plots are samples that fall far away from the main cluster of points, indicating that they have distinct gene expression patterns.
+<div style="text-align: right;"><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=qc_norm_pca" target="_top">Live Link</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=pdf&imgCmd=qc_norm_pca" target="_blank">PDF</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=svg&imgCmd=qc_norm_pca" target="_blank">SVG</a></div>
+
+```{r figure_qc_norm, echo=FALSE, fig.align='center', out.height='650px', fig.pos='H', fig.cap='Figure 1: PCA plot after normalization', fig.pos='H',out.width='720px'}
+load('Rload.RData')
+dataSet <- readDataset('mouse_counts.csv')
+qc.pcaplot(dataSet, dataSet$data.norm, '', 72, 'png', T)
+```
+
+
+* ### Box Plot
+Box plots provide a graphical summary of gene expression values across different samples or conditions. They display the distribution of data through their quartiles and help in identifying outliers. Box plots are useful for comparing the spread and central tendency of data, ensuring consistency across replicates, and detecting potential technical artifacts or batch effects.
+<div style="text-align: right;"><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=qc_norm_boxplot" target="_top">Live Link</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=pdf&imgCmd=qc_norm_boxplot" target="_blank">PDF</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=svg&imgCmd=qc_norm_boxplot" target="_blank">SVG</a></div>
+
+```{r figure_qc_norm2, echo=FALSE, out.height='650px', fig.align='center', fig.pos='H', fig.cap='Figure 2: Box plot after normalization', fig.pos='H',out.width='720px'}
+dataSet <- readDataset('mouse_counts.csv')
+qc.boxplot(dataSet$data.norm, '', 72, 'png', T)
+```
+
+
+* ### Density Plot
+Density plot shows the distribution of gene expression values across samples. It is useful in quality control by checking normalization effectiveness and identifying outliers. These plots help ensure data consistency across replicates and conditions, and detect technical artifacts or batch effects. 
+<div style="text-align: right;"><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=qc_norm_density" target="_top">Live Link</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=pdf&imgCmd=qc_norm_density" target="_blank">PDF</a> <a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&format=svg&imgCmd=qc_norm_density" target="_blank">SVG</a></div>
+
+```{r figure_qc_norm4, echo=FALSE, out.height='650px', fig.align='center', fig.pos='H', fig.cap='Figure 3: Density plot after normalization', fig.pos='H',out.width='720px'}
+dataSet <- readDataset('mouse_counts.csv')
+qc.density(dataSet, '', 72, 'png', T)
+```
+
+
+
+## 3. Differential Expression Analysis
+
+This step aims to identify features that are differentially expressed under the condition of interest. To accommodate different study designs,
+              ExpressAnalyst offers common options for specific contrasts for up to two categorical factors in its *Simple Metadata* panel. 
+              It also supports complex study design and control covariates including continuous metadata factors in its *Complex Metadata* panel.
+              The parameters that you chose for this section are listed below: 
+
+
+
+
+limma (Linear Models for Microarray Data) is a popular method for analyzing differential expression in microarray and RNA-seq data. It utilizes linear models to assess differential expression and incorporates empirical Bayes methods to moderate the standard errors of the estimated log-fold changes. This approach improves the reliability of the results, especially when the number of replicates is small. 
+
+
+
+
+limma (Linear Models for Microarray Data) is a popular method for analyzing differential expression in microarray and RNA-seq data. It utilizes linear models to assess differential expression and incorporates empirical Bayes methods to moderate the standard errors of the estimated log-fold changes. This approach improves the reliability of the results, especially when the number of replicates is small. 
+
+
+
+
+
+- Method: ```
+limma
+```
+- Type: ```Specific comparison```
+- Contrast: ```
+BPA_vs_Control
+```
+- P-value: ```
+0.05
+```
+- log2FC: ```
+0
+```
+
+
+
+A total of ```2810``` significant genes were identified based on the selected criteria.
+<div style="text-align: right;"><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=de" target="_top">Live Link</a> </div>
+
+```{r echo=FALSE}
+
+create_dt(comp.resU, 'Table 2: Differential expression analysis result (max. 5000 displayed)')
+```
+You can download the whole table here: 
+<a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&download=sig_genes_BPA_vs_Control_limma_Result_1_fc_0.csv" target="_blank">sig\_genes\_BPA\_vs\_Control\_limma\_Result\_1\_fc\_0.csv</a>
+
+
+## 4. Visual Analytics
+
+ExpressAnalyst offers a variety of visual analytics methods to facilitate exploratory data analysis, interpretation and *in situ* functional analysis. Including:
+
+- Volcano Plot
+- Enrichment Network
+- Ridgeline Chart
+- Dimension Reduction
+- GSEA Heatmap
+- ORA Heatmap
+- Gene-level BMDs
+
+Please note: BMD method is only available for time-series/dose data.
+
+In enrichment analysis, a key consideration is the *background universe* where all genes live and can be measured with equal chance. Two common choices of 
+        the background universe are: a) all genes that can be annotated to the pathways or gene set libraries; or b) all genes in your uploaded data (expression table). 
+        These two options will give very simialr results when the expression table contain comprehensive measurement of the transcriptome. 
+        However, when the uploaded data contain only a subset of the transcriptome or proteome, you should choose *Uploaded data* as the background universe 
+        to address the potential bias (as some genes will never be measured). Note this option is not applicable when only (significant) gene list is uploaded.
+
+
+You have selected the following background universe option for ORA analysis: ```Uploaded data```
+
+
+### Volcano Plot
+<div 
+#style="font-size: 1.25em;font-weight: bold;"
+><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=volcano" target="_top">Live Link</a></div>
+ 
+
+
+Volcano plot is a graphical representation that displays the relationship between the statistical significance
+(typically represented as negative logarithm of p-values) and the log fold change (effect size) of gene expression changes.
+The plot is named after its characteristic shape, which often resembles a volcano due to the way it positions data points
+in a two-dimensional space.
+The volcano plot visualization is shown below.
+
+
+
+
+```{r figure_volcano, echo=FALSE, fig.align='center', fig.pos='H', fig.cap='Figure 4: Volcano Plot',out.width='1000px'}
+load('volcano_0.rda'); 
+
+pwidget
+```
+
+
+
+```{r echo=FALSE}
+
+imgSet <- readSet(imgSet, "imgSet");
+create_dt(imgSet$enrTables[['volcano']][['table']], 'Table 3: Top pathways/categories from enrichment analysis KEGG library')
+```
+### Enrichment Network
+<div 
+#style="font-size: 1.25em;font-weight: bold;"
+><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=network" target="_top">Live Link</a></div>
+
+
+Enrichment networks integrate gene enrichment analysis results with network visualization techniques, offering a comprehensive view 
+      of how genes are associated with specific biological functions, pathways, or processes. They are generated based on gene sets that have 
+      been identified as significant through either over-representation analysis (ORA) or Gene Set Enrichment Analysis (GSEA). Node size is
+      used to indicate the number of matched genes in the gene set. Node color is used to indicate the significance. The network connections are
+      determined by the overlapped genes between gene sets (more than 30%).
+
+
+
+
+```{r figure_enrichment_network, echo=FALSE, fig.align='center', fig.pos='H', fig.cap='Figure 5: Enrichment Network', fig.pos='H',out.width='100%'}
+```
+
+
+
+```{r echo=FALSE}
+
+imgSet <- readSet(imgSet, "imgSet");
+create_dt(imgSet$enrTables[['network']][['table']], 'Table 4: Top pathways/categories from enrichment analysis KEGG library')
+```
+### Ridgeline Plot
+<div 
+#style="font-size: 1.25em;font-weight: bold;"
+><a href="http://10.121.10.153:8080/ExpressAnalyst/faces/AjaxHandler.xhtml?funcNm=Share&tokenId=dbe116b0afac9e75ddc981382f798ec2b8e6609fe9c881fbe68032ce12c1b727&analNavi=ridgeline" target="_top">Live Link</a></div>
+ 
+
+
+A Ridgeline plot is particularly useful for visualizing the distribution of numerical values from different groups (such as 
+       expression changes of genes from the same pathways). Essentially, it allows for visual comparison of multiple density plots but 
+       facilitates better use of space by overlaying them (vertically), thereby making it easier to compare distributions. Each density 
+       plot is offset vertically so that the entire visualization resembles a mountain range or, more fancifully, a set of waves.
+       In ExpressAnalyst, each ridge represents a significant pathway and each data point represents individual genes. You can mouse over 
+       a ridge or double click a data point to see detailed distributions in different groups (for table input only).
+
+
+
+
+```{r figure_ridgeline, echo=FALSE, fig.align='center', fig.pos='H', fig.cap='Figure 6: Ridgeline Diagram', fig.pos='H',out.width='100%', fig.retina=1}
+knitr::include_graphics('ridgeline_0_dpi72.png')
+```
+
+
+
+```{r echo=FALSE}
+
+imgSet <- readSet(imgSet, "imgSet");
+create_dt(imgSet$enrTables[['ridgeline']][['table']], 'Table 5: Top pathways/categories from enrichment analysis KEGG library')
+```
+
+
+## Appendix: R Command History
+
+
+  <script>
+  var cmdHistContent = ["Init.Data(T, \"data/\" )","dataSets <- ReadTabExpressData(\"mouse_counts.csv\",\"mouse_metadata.csv\",\"false\",\"default\");","dataSets <- PerformDataAnnot(\"mouse_counts.csv\", \"mmu\", \"count\", \"symbol\", \"sum\");","PlotDataBox(\"mouse_counts.csv\", \"qc_boxplot_0_\", \"72\", \"png\");","PlotDataPCA(\"mouse_counts.csv\", \"qc_pca_0_\",\"72\", \"png\");","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","LoadScripts(\"onedata\");","dataSets <- PerformNormalization(\"mouse_counts.csv\", \"logcount\", 15, 5,\"true\",\"false\");","PlotDataBox(\"mouse_counts.csv\", \"qc_norm_boxplot_0_\", \"72\", \"png\");","PlotDataPCA(\"mouse_counts.csv\", \"qc_norm_pca_0_\",\"72\", \"png\");","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","dataSets <- SetupDesignMatrix(\"mouse_counts.csv\", \"limma\");","SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","dataSets <- SetSelectedMetaInfo(\"mouse_counts.csv\",\"Treatment\", \"NA\", F)","dataSets <- PerformDEAnal(\"mouse_counts.csv\", \"custom\", \"BPA vs. Control\", \"NA\", \"intonly\", F);","GetSigGenes(\"mouse_counts.csv\", \"Result_1\", 0.05, 0.0, 1,\"true\");","LoadSpecialFunctions(\"volcano\");","Volcano.Anal(\"mouse_counts.csv\",\"volcano_0\",FALSE, 0.0 , 0.05 , \"onedata\", \"1\")","InitEnrichmentNetwork(\"mouse_counts.csv\", \"kegg\");","GetRidgePlot(\"mouse_counts.csv\", \"ridgeline_0_\",72,\"png\" ,\"kegg\", \"ora\", \"teal\", \"fc\",0.05,20,1);","LoadSpecialFunctions(\"pca\");","SaveClusterJSON(\"mouse_counts.csv\", \"ExpressAnalyst_pca_0.json\",\"pca\", \"all\");","SaveClusterJSONLoading(\"mouse_counts.csv\", \"ExpressAnalyst_loading_pca_0.json\",\"pca\", \"200\");","doScatterJson(\"mouse_counts.csv\", \"ExpressAnalyst_pca_0.json\")","SaveHeatmapJSON(\"mouse_counts.csv\", \"ExpressAnalyst_heatmap_1.json\", \"sig\");","PerformGSEA(\"mouse_counts.csv\", \"gsea_kegg\",\"kegg\",\"enrichNet_kegg\",\"heatmap\", 1,\"multi\",\"fc\")","SaveHeatmapJSON(\"mouse_counts.csv\", \"ExpressAnalyst_heatmap_3.json\", \"all\");","PerformDefaultEnrichment(\"mouse_counts.csv\",\"default_enrichment_0\", \"kegg\");","GetEnrResLibrary(\"default\")","PerformGSEA(\"mouse_counts.csv\", \"gsea_kegg\",\"kegg\",\"enrichNet_kegg\",\"heatmap\", 1,\"multi\",\"fc\")","GetFeatureNum(\"EMPTY\");"];
+  
+  function downloadCmdHist() {
+    var blob = new Blob([cmdHistContent.join("\n")], { type: "text/plain" });
+    var url = window.URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.style.display = "none";
+    a.href = url;
+    a.download = "R_Command_History.txt";
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  }
+</script>
+
+[Download R Command History](javascript:downloadCmdHist())
+<br/>
+
+--------------------------------<br/>
+
+ The report was generated on `r date()` with OS system: `r Sys.info()['sysname']`, version: `r gsub('#[0-9]+', '', Sys.info()['version'])`
