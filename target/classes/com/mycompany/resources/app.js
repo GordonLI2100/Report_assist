@@ -233,8 +233,6 @@ async function resetChat() {
             // Clear existing messages from the panel
             chatMessages.innerHTML = '';
 
-            // Add a confirmation message
-            addMessage('Chat has been reset. How can I help you?', 'bot');
             hideConnectionError();
         } else {
             throw new Error(`Reset failed: ${response.status}`);
