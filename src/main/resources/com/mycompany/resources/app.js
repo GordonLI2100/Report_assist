@@ -10,11 +10,13 @@ const attachmentName = document.getElementById('attachmentName');
 const removeAttachment = document.getElementById('removeAttachment');
 const chatWindow = document.getElementById('chatWindow');
 const chatLauncher = document.getElementById('chatLauncher');
+const reportFrame = document.getElementById('reportFrame');
 
 // State
 let isWaitingForResponse = false;
 let selectedFile = null;
 let isChatOpen = false;
+let reportResizeObserver = null;
 
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
@@ -22,6 +24,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.body.setAttribute('data-theme', 'light');
     ensureChatClosed();
     initializeEventListeners();
+    initializeReportFrameSizing();
     updateConnectionStatus();
 });
 
@@ -80,6 +83,43 @@ function initializeEventListeners() {
             closeChatWindow();
         }
     });
+}
+
+function initializeReportFrameSizing() {
+    if (!reportFrame) return;
+
+    const handleFrameLoad = () => {
+        if (reportResizeObserver) {
+            reportResizeObserver.disconnect();
+            reportResizeObserver = null;
+        }
+
+        adjustReportFrameHeight();
+
+        try {
+            const frameDoc = reportFrame.contentDocument || reportFrame.contentWindow.document;
+            if (!frameDoc) return;
+
+            frameDoc.documentElement.style.background = 'transparent';
+            frameDoc.body.style.margin = '0';
+
+            if (typeof ResizeObserver === 'function') {
+                reportResizeObserver = new ResizeObserver(() => {
+                    adjustReportFrameHeight();
+                });
+                reportResizeObserver.observe(frameDoc.documentElement);
+            }
+        } catch (error) {
+            console.warn('Unable to observe report frame content:', error);
+        }
+    };
+
+    reportFrame.addEventListener('load', handleFrameLoad);
+    window.addEventListener('resize', adjustReportFrameHeight);
+
+    if (reportFrame.contentDocument?.readyState === 'complete') {
+        handleFrameLoad();
+    }
 }
 
 // Send message to backend
@@ -314,6 +354,22 @@ function toggleChatWindow() {
         closeChatWindow();
     } else {
         openChatWindow();
+    }
+}
+
+function adjustReportFrameHeight() {
+    if (!reportFrame) return;
+
+    try {
+        const frameDoc = reportFrame.contentDocument || reportFrame.contentWindow.document;
+        if (!frameDoc) return;
+
+        const contentHeight = frameDoc.documentElement.scrollHeight;
+        const minHeight = Math.max(window.innerHeight - 160, 400);
+        const desiredHeight = Math.max(contentHeight, minHeight);
+        reportFrame.style.height = `${desiredHeight}px`;
+    } catch (error) {
+        console.warn('Unable to adjust report frame height:', error);
     }
 }
 
