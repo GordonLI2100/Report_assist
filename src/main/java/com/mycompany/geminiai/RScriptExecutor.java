@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
@@ -23,13 +24,14 @@ public final class RScriptExecutor {
     }
 
     public static ExecutionResult execute(String scriptContent) {
-        if (scriptContent == null || scriptContent.isBlank()) {
+        String sanitizedScript = sanitizeScript(scriptContent);
+        if (sanitizedScript == null || sanitizedScript.isBlank()) {
             return ExecutionResult.failure("Script content is empty");
         }
 
         try {
             Files.createDirectories(WORK_DIR);
-            Files.writeString(GENERATED_SCRIPT, scriptContent, StandardCharsets.UTF_8,
+            Files.writeString(GENERATED_SCRIPT, sanitizedScript, StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         } catch (IOException e) {
             return ExecutionResult.failure("Failed to write script: " + e.getMessage());
@@ -68,23 +70,57 @@ public final class RScriptExecutor {
 
         int exit = process.exitValue();
         if (exit == 0) {
-            return ExecutionResult.success(output, exit);
+            Path reportPath = postProcessOutputs();
+            return ExecutionResult.success(output, exit, reportPath);
         }
         return ExecutionResult.failure("Rscript exited with code " + exit, output, exit);
     }
 
-    public record ExecutionResult(boolean success, String errorMessage, String output, int exitCode) {
-        public static ExecutionResult success(String output, int exitCode) {
-            return new ExecutionResult(true, "", output == null ? "" : output, exitCode);
+    private static String sanitizeScript(String rawContent) {
+        if (rawContent == null) {
+            return null;
+        }
+        String trimmed = rawContent.trim();
+        if (trimmed.startsWith("```")) {
+            int newline = trimmed.indexOf('\n');
+            if (newline >= 0) {
+                trimmed = trimmed.substring(newline + 1);
+            } else {
+                trimmed = "";
+            }
+        }
+        if (trimmed.endsWith("```")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 3);
+        }
+        return trimmed.trim();
+    }
+
+    private static Path postProcessOutputs() {
+        Path html = WORK_DIR.resolve("Analysis_Report.html");
+        if (Files.exists(html)) {
+            Path renamed = WORK_DIR.resolve("Analysis_Report_ai.html");
+            try {
+                Files.move(html, renamed, StandardCopyOption.REPLACE_EXISTING);
+                return renamed;
+            } catch (IOException ex) {
+                System.err.println("[RScriptExecutor] Failed to rename report to _ai suffix: " + ex.getMessage());
+            }
+        }
+        return null;
+    }
+
+    public record ExecutionResult(boolean success, String errorMessage, String output, int exitCode, Path generatedReport) {
+        public static ExecutionResult success(String output, int exitCode, Path reportPath) {
+            return new ExecutionResult(true, "", output == null ? "" : output, exitCode, reportPath);
         }
 
         public static ExecutionResult failure(String errorMessage) {
-            return new ExecutionResult(false, errorMessage == null ? "" : errorMessage, "", -1);
+            return new ExecutionResult(false, errorMessage == null ? "" : errorMessage, "", -1, null);
         }
 
         public static ExecutionResult failure(String errorMessage, String output, int exitCode) {
             return new ExecutionResult(false, errorMessage == null ? "" : errorMessage,
-                    output == null ? "" : output, exitCode);
+                    output == null ? "" : output, exitCode, null);
         }
     }
 }

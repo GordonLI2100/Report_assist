@@ -16,15 +16,27 @@ public final class SessionLogger {
     private static final Path LOG_DIRECTORY = Path.of("logs");
     private static final Path LOG_FILE = LOG_DIRECTORY.resolve("session_logs.txt");
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static boolean fileCleared = false;
 
     private SessionLogger() {
     }
 
     public static synchronized Path logSession(String request, String summary, String script, RScriptExecutor.ExecutionResult result) {
+        return logSession(null, request, summary, script, result);
+    }
+
+    public static synchronized Path logSession(String stageLabel,
+                                               String request,
+                                               String summary,
+                                               String script,
+                                               RScriptExecutor.ExecutionResult result) {
         try {
             Files.createDirectories(LOG_DIRECTORY);
             StringBuilder entry = new StringBuilder();
             entry.append("=== Session " ).append(LocalDateTime.now().format(FORMATTER)).append(" ===\n");
+            if (stageLabel != null && !stageLabel.isBlank()) {
+                entry.append("Stage: ").append(stageLabel).append('\n');
+            }
             if (request != null && !request.isBlank()) {
                 entry.append("Request:\n").append(request.trim()).append('\n');
             }
@@ -43,10 +55,26 @@ public final class SessionLogger {
                 if (result.output() != null && !result.output().isBlank()) {
                     entry.append("Output:\n").append(result.output().trim()).append('\n');
                 }
+                if (result.generatedReport() != null) {
+                    entry.append("Report:\n").append(result.generatedReport().toAbsolutePath()).append('\n');
+                }
             }
             entry.append("\n");
-            Files.writeString(LOG_FILE, entry.toString(), StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            StandardOpenOption[] options;
+            if (!fileCleared) {
+                options = new StandardOpenOption[] {
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE
+                };
+                fileCleared = true;
+            } else {
+                options = new StandardOpenOption[] {
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND
+                };
+            }
+            Files.writeString(LOG_FILE, entry.toString(), StandardCharsets.UTF_8, options);
             return LOG_FILE;
         } catch (IOException ex) {
             System.err.println("[SessionLogger] Failed to write session log: " + ex.getMessage());

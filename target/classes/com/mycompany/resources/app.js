@@ -718,7 +718,8 @@ async function executeGeneratedScript(scriptText) {
         success: false,
         message: '',
         output: '',
-        logFile: ''
+        logFile: '',
+        reportPath: ''
     };
 
     try {
@@ -736,6 +737,10 @@ async function executeGeneratedScript(scriptText) {
         result.message = payload.message || (result.success ? 'Execution completed.' : 'Execution failed.');
         result.output = payload.output || '';
         result.logFile = payload.logFile || '';
+        result.reportPath = payload.reportPath || '';
+        if (result.success && result.reportPath && reportFrame) {
+            reportFrame.dataset.baseSrc = result.reportPath;
+        }
     } catch (error) {
         result.success = false;
         result.message = error.message;

@@ -431,31 +431,39 @@ public class FrontEndServer {
                 }
 
                 if (script == null || script.isBlank()) {
-                    sendRunScriptResponse(exchange, false, "Script payload is empty", "", null);
+                    sendRunScriptResponse(exchange, false, "Script payload is empty", "", null, null);
                     return;
                 }
 
                 RScriptExecutor.ExecutionResult result = RScriptExecutor.execute(script);
-                Path logPath = SessionLogger.logSession(requestSummary, summary, script, result);
+                Path logPath = SessionLogger.logSession("execution", requestSummary, summary, script, result);
+                Path reportPath = result.generatedReport();
                 if (result.success()) {
                     log("/api/run-script executed successfully (exit=" + result.exitCode() + ")");
                 } else {
                     log("/api/run-script failed (exit=" + result.exitCode() + "): " + result.errorMessage());
                 }
-                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output(), logPath);
+                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output(), logPath, reportPath);
             } catch (Exception e) {
                 log("/api/run-script error: " + e.toString());
-                sendRunScriptResponse(exchange, false, e.getMessage(), "", null);
+                sendRunScriptResponse(exchange, false, e.getMessage(), "", null, null);
             }
         }
 
-        private void sendRunScriptResponse(HttpExchange exchange, boolean success, String message, String output, Path logPath) throws IOException {
+        private void sendRunScriptResponse(HttpExchange exchange,
+                                           boolean success,
+                                           String message,
+                                           String output,
+                                           Path logPath,
+                                           Path reportPath) throws IOException {
+            String clientReportPath = toClientPath(reportPath);
             String json = String.format(
-                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\",\"logFile\":\"%s\"}",
+                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\",\"logFile\":\"%s\",\"reportPath\":\"%s\"}",
                     success ? "success" : "error",
                     escapeJson(message == null ? "" : message),
                     escapeJson(output == null ? "" : output),
-                    escapeJson(logPath == null ? "" : logPath.toAbsolutePath().toString())
+                    escapeJson(logPath == null ? "" : logPath.toAbsolutePath().toString()),
+                    escapeJson(clientReportPath)
             );
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
@@ -468,6 +476,21 @@ public class FrontEndServer {
 
         private String escapeJson(String value) {
             return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        }
+
+        private String toClientPath(Path path) {
+            if (path == null) {
+                return "";
+            }
+            Path absolute = path.toAbsolutePath();
+            Path cwd = Path.of("").toAbsolutePath();
+            Path relative;
+            try {
+                relative = cwd.relativize(absolute);
+            } catch (IllegalArgumentException ex) {
+                return absolute.toString().replace('\\', '/');
+            }
+            return relative.toString().replace('\\', '/');
         }
 
         private String decodeBase64(String base64) {

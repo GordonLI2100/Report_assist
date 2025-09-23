@@ -17,12 +17,14 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
     private static final String CODE_SYSTEM_PROMPT =
             "You are an expert bioinformatician in R. Always return valid, R scripts and nothing else.";
-    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
+    private static final String DEFAULT_MODEL = "gemini-2.0-flash";
     private static final int DEFAULT_MEMORY_MESSAGES = 10;
+    private static final java.nio.file.Path REFERENCE_SCRIPT_PATH = java.nio.file.Path.of("Test_folder", "script.R");
 
     private final String systemPrompt;
     private final String modelName;
     private final int memoryMessages;
+    private final String referenceScript;
 
     public LangchainAssistantFactory() {
         this(DEFAULT_SYSTEM_PROMPT, DEFAULT_MODEL, DEFAULT_MEMORY_MESSAGES);
@@ -32,6 +34,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
         this.systemPrompt = systemPrompt;
         this.modelName = modelName;
         this.memoryMessages = memoryMessages;
+        this.referenceScript = loadReferenceScript();
     }
 
     @Override
@@ -59,7 +62,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
 
         return request -> {
             if (request.stage() == ChatStage.SUMMARY) {
-                String summaryPrompt = buildSummaryPrompt(request);
+                String summaryPrompt = buildSummaryPrompt(request, referenceScript);
                 Result<String> summaryResult = summaryService.chat(summaryPrompt);
                 String summaryText = summaryResult == null ? null : summaryResult.content();
                 logStage("Summary", summaryText);
@@ -68,16 +71,20 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
 
             String summaryText = request.summary();
             if (summaryText == null || summaryText.isBlank()) {
-                String summaryPrompt = buildSummaryPrompt(request);
+                String summaryPrompt = buildSummaryPrompt(request, referenceScript);
                 Result<String> freshSummary = summaryService.chat(summaryPrompt);
                 summaryText = freshSummary == null ? null : freshSummary.content();
                 logStage("Summary (regenerated)", summaryText);
             }
 
-            String codePrompt = buildCodePrompt(request, summaryText);
+            String codePrompt = buildCodePrompt(request, summaryText, referenceScript);
             Result<String> codeResult = codeService.chat(codePrompt);
             String codeText = codeResult == null ? null : codeResult.content();
             logStage("Generated R Script", codeText);
+
+            if (codeText != null && !codeText.isBlank()) {
+                SessionLogger.logSession(request.message(), summaryText, codeText, null);
+            }
 
             return mapResult(codeResult, summaryText);
         };
@@ -106,9 +113,9 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
         );
     }
 
-    private String buildSummaryPrompt(ChatRequest request) {
+    private String buildSummaryPrompt(ChatRequest request, String referenceScriptContent) {
         List<String> lines = new ArrayList<>();
-        lines.add("You are a planning assistant. Summarize the user's request compactly in 1-2 sentences.");
+        lines.add("You are a planning assistant. Summarize the user's request compactly.");
         lines.add("Focus on describing the desired plot customization or analysis.");
         lines.add("Do not propose any code or actions.");
         lines.add("\nUser request:");
@@ -117,12 +124,16 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             lines.add("\nContext:");
             lines.add(request.plotContext().toPromptFragment());
         }
+        if (referenceScriptContent != null && !referenceScriptContent.isBlank()) {
+            lines.add("\nExisting R implementation for reference (read-only):");
+            lines.add(referenceScriptContent);
+        }
         return String.join("\n", lines);
     }
 
-    private String buildCodePrompt(ChatRequest request, String summaryText) {
+    private String buildCodePrompt(ChatRequest request, String summaryText, String referenceScriptContent) {
         List<String> lines = new ArrayList<>();
-        lines.add("Generate a complete R script that fulfils the described requirements.");
+        lines.add("Based on the reference R file, generate a complete R script that fulfils the described requirements.");
         lines.add("Return only R code. Do not include markdown, backticks, explanations, or diagnostics.");
         lines.add("If you cannot comply, output a single R comment explaining why.");
         lines.add("\nUser request:");
@@ -135,7 +146,21 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             lines.add("\nPlot context (function mappings and helpers):");
             lines.add(request.plotContext().toPromptFragment());
         }
+        if (referenceScriptContent != null && !referenceScriptContent.isBlank()) {
+            lines.add("\nExisting R implementation (read-only, do not rewrite unless required):");
+            lines.add(referenceScriptContent);
+        }
         return String.join("\n", lines);
+    }
+
+    private String loadReferenceScript() {
+        try {
+            return java.nio.file.Files.readString(REFERENCE_SCRIPT_PATH, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            System.err.println("[LangchainAssistantFactory] Unable to load reference R script from "
+                    + REFERENCE_SCRIPT_PATH.toAbsolutePath() + ": " + ex.getMessage());
+            return "";
+        }
     }
 
     private interface LangchainService {
