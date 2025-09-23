@@ -11,6 +11,11 @@ const removeAttachment = document.getElementById('removeAttachment');
 const chatWindow = document.getElementById('chatWindow');
 const chatLauncher = document.getElementById('chatLauncher');
 const reportFrame = document.getElementById('reportFrame');
+const REFRESH_SENTINEL = '[[refresh-report]]';
+const reportFrameBaseSrc = reportFrame ? (reportFrame.dataset.baseSrc || reportFrame.getAttribute('src')) : null;
+if (reportFrame && reportFrameBaseSrc) {
+    reportFrame.dataset.baseSrc = reportFrameBaseSrc;
+}
 
 // State
 let isWaitingForResponse = false;
@@ -192,6 +197,7 @@ async function handleStreamingResponse(response) {
     const decoder = new TextDecoder();
 
     let accumulatedText = '';
+    let refreshTriggered = false;
     const botMessageDiv = addMessage('', 'bot');
 
     try {
@@ -202,15 +208,21 @@ async function handleStreamingResponse(response) {
             const chunk = decoder.decode(value, { stream: true });
             accumulatedText += chunk;
 
+            if (!refreshTriggered && accumulatedText.includes(REFRESH_SENTINEL)) {
+                refreshTriggered = true;
+                reloadReportFrame();
+            }
+
             // Update the message content
             const messageContent = botMessageDiv.querySelector('.message.bot');
             if (messageContent) {
-                messageContent.innerHTML = marked.parse(accumulatedText);
+                messageContent.innerHTML = marked.parse(stripRefreshDirective(accumulatedText));
             }
         }
     } catch (error) {
         console.error('Error reading stream:', error);
-        botMessageDiv.querySelector('.message.bot').innerHTML = marked.parse(accumulatedText + `\n\nError: ${error.message}`);
+        const message = `${stripRefreshDirective(accumulatedText)}\n\nError: ${error.message}`;
+        botMessageDiv.querySelector('.message.bot').innerHTML = marked.parse(message);
     }
 }
 
@@ -373,6 +385,14 @@ function adjustReportFrameHeight() {
     }
 }
 
+function reloadReportFrame() {
+    if (!reportFrame) return;
+    const baseSrc = reportFrame.dataset.baseSrc || reportFrameBaseSrc;
+    if (!baseSrc) return;
+    const separator = baseSrc.includes('?') ? '&' : '?';
+    reportFrame.src = `${baseSrc}${separator}ts=${Date.now()}`;
+}
+
 // Update connection status
 function updateConnectionStatus() {
     fetch('/api/chat', {
@@ -399,6 +419,11 @@ function showConnectionError() {
 function hideConnectionError() {
     const statusDiv = document.getElementById('connection-status');
     statusDiv.style.display = 'none';
+}
+
+function stripRefreshDirective(text) {
+    if (!text) return '';
+    return text.split(REFRESH_SENTINEL).join('');
 }
 
 // Scroll to bottom of chat

@@ -3,9 +3,11 @@ package com.mycompany.geminiai;
 import dev.langchain4j.agent.tool.Tool;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Base64;
@@ -19,6 +21,10 @@ public final class AgentTools {
 
     public static final String STATIC_DIR = "agent-static";
     public static final Path STATIC_BASE = resolveStaticBase();
+    public static final String REPORT_DIR_NAME = "Test_folder";
+    public static final Path REPORT_DIR = resolveReportDir();
+    public static final Path REPORT_SCRIPT = REPORT_DIR.resolve("script.R");
+    public static final Path REPORT_HTML = REPORT_DIR.resolve("Analysis_Report.html");
     private static final String[] ALLOWED_SUFFIXES = new String[] {
             ".csv", ".r", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"
     };
@@ -44,6 +50,25 @@ public final class AgentTools {
             if (Files.exists(p) && Files.isDirectory(p)) return p;
         }
         return cwd; // fallback even if it doesn't exist yet
+    }
+
+    private static Path resolveReportDir() {
+        var cwd = Paths.get(REPORT_DIR_NAME).toAbsolutePath().normalize();
+        List<Path> candidates = new ArrayList<>();
+        candidates.add(cwd);
+        try {
+            var codeSourceUrl = AgentTools.class.getProtectionDomain().getCodeSource().getLocation();
+            var codePath = Paths.get(codeSourceUrl.toURI()).toAbsolutePath().normalize();
+            var baseDir = Files.isDirectory(codePath) ? codePath : codePath.getParent();
+            if (baseDir != null) {
+                candidates.add(baseDir.resolve("../" + REPORT_DIR_NAME).normalize());
+                candidates.add(baseDir.resolve("../../" + REPORT_DIR_NAME).normalize());
+            }
+        } catch (Exception ignored) {}
+        for (Path p : candidates) {
+            if (Files.exists(p) && Files.isDirectory(p)) return p;
+        }
+        return cwd;
     }
 
     private static boolean isAllowedFile(Path path) {
@@ -297,6 +322,182 @@ public final class AgentTools {
             }
             try { reader.join(); } catch (InterruptedException ignored) {}
             return new ProcResult(out.toString(), proc.exitValue());
+        }
+    }
+
+    public static final class ReportScriptManager {
+
+        public static final String REFRESH_SENTINEL = "[[refresh-report]]";
+        private static final int OUTPUT_MAX = 15000;
+
+        private ReportScriptManager() {}
+
+        public static String loadScriptText() throws IOException {
+            if (!Files.exists(REPORT_SCRIPT)) {
+                throw new IOException("Report script not found at " + REPORT_SCRIPT);
+            }
+            return Files.readString(REPORT_SCRIPT, StandardCharsets.UTF_8);
+        }
+
+        public static WriteResult writeScript(String newContent) throws IOException {
+            if (newContent == null) {
+                throw new IllegalArgumentException("New content is required");
+            }
+            if (newContent.indexOf('\u0000') >= 0) {
+                throw new IllegalArgumentException("Script content contains null bytes");
+            }
+
+            Files.createDirectories(REPORT_DIR);
+
+            Path backup = null;
+            if (Files.exists(REPORT_SCRIPT)) {
+                backup = REPORT_SCRIPT.resolveSibling("script.R.bak");
+                Files.copy(REPORT_SCRIPT, backup, StandardCopyOption.REPLACE_EXISTING);
+            }
+
+            Path tempFile = Files.createTempFile(REPORT_DIR, "script", ".tmp");
+            try {
+                Files.writeString(tempFile, newContent, StandardCharsets.UTF_8);
+                Files.move(tempFile, REPORT_SCRIPT, StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                try { Files.deleteIfExists(tempFile); } catch (IOException ignored) {}
+                throw e;
+            }
+
+            return new WriteResult(backup);
+        }
+
+        public static RunResult runScript(int timeoutSec) throws IOException, InterruptedException {
+            if (!Files.exists(REPORT_SCRIPT)) {
+                throw new IOException("Report script not found at " + REPORT_SCRIPT);
+            }
+
+            IOException lastIo = null;
+            for (String[] cmd : new String[][] {
+                    {"Rscript", "--vanilla", "script.R"},
+                    {"R", "--vanilla", "-q", "-f", "script.R"}
+            }) {
+                try {
+                    return runProcess(cmd, timeoutSec);
+                } catch (IOException ioe) {
+                    lastIo = ioe;
+                }
+            }
+            throw (lastIo != null) ? lastIo : new IOException("Unable to start R process");
+        }
+
+        private static RunResult runProcess(String[] cmd, int timeoutSec) throws IOException, InterruptedException {
+            var pb = new ProcessBuilder(cmd);
+            pb.directory(REPORT_DIR.toFile());
+            pb.redirectErrorStream(true);
+            var proc = pb.start();
+
+            try { proc.getOutputStream().close(); } catch (IOException ignored) {}
+
+            var output = new StringBuilder();
+            Thread reader = new Thread(() -> {
+                boolean truncated = false;
+                try (var is = proc.getInputStream()) {
+                    var buffer = new byte[8192];
+                    int read;
+                    while ((read = is.read(buffer)) != -1) {
+                        if (!truncated) {
+                            output.append(new String(buffer, 0, read, StandardCharsets.UTF_8));
+                            if (output.length() > OUTPUT_MAX) {
+                                output.setLength(OUTPUT_MAX);
+                                output.append("\n... [truncated]");
+                                truncated = true;
+                            }
+                        }
+                    }
+                } catch (IOException ignored) {}
+            }, "report-script-out");
+            reader.setDaemon(true);
+            reader.start();
+
+            boolean finished = proc.waitFor(timeoutSec, TimeUnit.SECONDS);
+            if (!finished) {
+                proc.destroyForcibly();
+                try { reader.join(200); } catch (InterruptedException ignored) {}
+                return new RunResult(output.toString() + "\n[timeout after " + timeoutSec + "s]", 124);
+            }
+            try { reader.join(); } catch (InterruptedException ignored) {}
+
+            return new RunResult(output.toString(), proc.exitValue());
+        }
+
+        public record WriteResult(Path backupPath) {
+            public String describe() {
+                if (backupPath == null) {
+                    return "script.R created";
+                }
+                return "script.R updated (backup saved to " + backupPath.getFileName() + ")";
+            }
+        }
+
+        public record RunResult(String output, int exitCode) {}
+    }
+
+    public static class ReadReportScript {
+
+        @Tool("Reads the current Test_folder/script.R contents.")
+        public String readReportScript() {
+            try {
+                return ReportScriptManager.loadScriptText();
+            } catch (Exception e) {
+                return "Error: " + e.getMessage();
+            }
+        }
+    }
+
+    public static class WriteReportScript {
+
+        @Tool("Overwrites Test_folder/script.R with the provided R source.")
+        public String writeReportScript(String newContent) {
+            try {
+                var result = ReportScriptManager.writeScript(newContent);
+                return result.describe();
+            } catch (IllegalArgumentException e) {
+                return "Error: " + e.getMessage();
+            } catch (Exception e) {
+                return "Error writing script: " + e.getMessage();
+            }
+        }
+    }
+
+    public static class RunReportScript {
+
+        @Tool("Executes Test_folder/script.R (via Rscript) to regenerate the analysis report.")
+        public String runReportScript(Integer timeoutSec) {
+            int timeout = (timeoutSec == null || timeoutSec <= 0) ? 180 : timeoutSec;
+            try {
+                var result = ReportScriptManager.runScript(timeout);
+                var sb = new StringBuilder();
+                var trimmed = result.output() == null ? "" : result.output().trim();
+                if (!trimmed.isEmpty()) {
+                    sb.append(trimmed).append('\n');
+                }
+                sb.append("[exit ").append(result.exitCode()).append("]");
+
+                if (result.exitCode() == 0) {
+                    if (Files.exists(REPORT_HTML)) {
+                        try {
+                            var lastModified = Files.getLastModifiedTime(REPORT_HTML);
+                            sb.append('\n').append("Analysis_Report.html updated at ")
+                                    .append(lastModified.toString());
+                        } catch (IOException ignored) {}
+                    } else {
+                        sb.append('\n').append("Warning: Analysis_Report.html not found after run");
+                    }
+                    sb.append('\n').append(ReportScriptManager.REFRESH_SENTINEL);
+                }
+                return sb.toString();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return "Error: interrupted while running report script";
+            } catch (IOException e) {
+                return "Error running report script: " + e.getMessage();
+            }
         }
     }
 

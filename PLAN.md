@@ -27,3 +27,32 @@
   - [ ] Add lightweight logging around tool use for debugging
   - [ ] Define rollback path (restore backup script, disable new tools)
 
+
+## Backend Design Notes
+- During startup/reset, read `Test_folder/script.R` from disk and inject its contents into a `@SystemMessage` (or `.systemMessage(...)`) so the assistant has the canonical script body in context.
+- Create helper constants for `REPORT_DIR` (`Paths.get("Test_folder")` relative to project root) and `REPORT_SCRIPT`/`REPORT_HTML` so tooling references stay consistent.
+- Introduce a small utility (e.g., `ReportScriptManager`) responsible for:
+  - Resolving absolute paths safely.
+  - Loading current script text (UTF-8) and caching a backup before writes.
+  - Writing updated script content atomically (temp file + replace) to guard against crashes mid-write.
+- Register new LangChain4j tools that delegate to `ReportScriptManager`:
+  - `read_report_script() -> String`
+  - `write_report_script(new_content: String) -> String` with line-ending normalization and backup note.
+  - `run_report_script(timeoutSec?: Int) -> String` executing `Rscript script.R` in `REPORT_DIR` and returning stdout/stderr plus success marker.
+- After `run_report_script` succeeds, include a sentinel token (`[[refresh-report]]`) in the tool output so the assistant can echo it back to the user response without guessing timing.
+
+
+## Frontend Integration Notes
+- Enhance `handleStreamingResponse` to inspect the fully accumulated assistant text (and optionally incremental chunks) for directive tokens like `[[refresh-report]]`.
+- On detection, call a new `reloadReportFrame()` helper that:
+  - Appends a cache-busting query param (e.g., `?ts=${Date.now()}`) to the iframe `src` while preserving the base path.
+  - Reapplies `adjustReportFrameHeight()` after the frame loads to avoid leftover whitespace.
+- Ensure directives are removed or hidden from the rendered Markdown so users do not see the raw sentinel text.
+- Guard against multiple detections in a single message to avoid redundant reloads (use a boolean flag per response).
+
+
+## Validation & Rollback
+- Dry-run new tools via unit-style manual calls (e.g., curl) to confirm permission checks and backup behavior before exposing to the assistant.
+- After integrating frontend sentinel handling, verify report refresh by editing `script.R`, running the tool, and ensuring the iframe reloads without whitespace regression.
+- Log key events (tool invocation, script write success/failure, report run outcome) to simplify debugging.
+- Maintain `.bak` copies of the script for quick manual restoration; provide a README note describing recovery steps.

@@ -2,11 +2,17 @@ package com.mycompany.geminiai;
 import com.mycompany.geminiai.AgentTools.ListDirectory;
 import com.mycompany.geminiai.AgentTools.SeeImage;
 import com.mycompany.geminiai.AgentTools.ExecR;
+import com.mycompany.geminiai.AgentTools.ReadReportScript;
+import com.mycompany.geminiai.AgentTools.WriteReportScript;
+import com.mycompany.geminiai.AgentTools.RunReportScript;
+import com.mycompany.geminiai.AgentTools.ReportScriptManager;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.model.output.FinishReason;
 import dev.langchain4j.service.AiServices;
-import dev.langchain4j.agent.tool.Tool;
+import dev.langchain4j.service.Result;
 
 import java.io.*;
 import java.net.InetSocketAddress;
@@ -31,7 +37,7 @@ public class FrontEndServer {
     }
 
     interface Assistant {
-        String chat(String userMessage);
+        Result<String> chat(String userMessage);
     }
 
     public static void start() throws IOException {
@@ -72,12 +78,43 @@ public class FrontEndServer {
                 .modelName("gemini-2.0-flash")
                 .build();
 
+        String systemPrompt = buildSystemPrompt();
+
         assistant = AiServices.builder(Assistant.class)
                 .chatModel(model)
-                .tools(new ListDirectory(), new SeeImage(), new ExecR())
+                .tools(new ListDirectory(), new SeeImage(), new ExecR(),
+                        new ReadReportScript(), new WriteReportScript(), new RunReportScript())
+                .systemMessageProvider(memoryId -> systemPrompt)
                 .chatMemory(MessageWindowChatMemory.withMaxMessages(10))
                 .build();
         log("Assistant initialized");
+    }
+
+    private static String buildSystemPrompt() {
+        String scriptBody;
+        try {
+            scriptBody = ReportScriptManager.loadScriptText();
+        } catch (IOException e) {
+            scriptBody = "# Unable to load script.R: " + e.getMessage();
+        }
+
+        var prompt = new StringBuilder();
+        prompt.append("You are an AI assistant responsible for maintaining the R report generator.\n\n")
+                .append("Paths of interest:\n")
+                .append("- script: ").append(AgentTools.REPORT_SCRIPT.toAbsolutePath()).append('\n')
+                .append("- rendered html: ").append(AgentTools.REPORT_HTML.toAbsolutePath()).append("\n\n")
+                .append("Workflow expectations:\n")
+                .append("- Use `read_report_script` to inspect the current R source.\n")
+                .append("- Use `write_report_script` to replace the file with new content (no partial patches).\n")
+                .append("- Use `run_report_script` to regenerate the report instead of generic R tooling.\n")
+                .append("- After a successful run, include the token ")
+                .append(ReportScriptManager.REFRESH_SENTINEL)
+                .append(" in your reply so the UI refreshes the iframe.\n")
+                .append("- If the run fails, return diagnostics and do not emit the token.\n\n")
+                .append("Current Test_folder/script.R contents:\n```r\n")
+                .append(scriptBody)
+                .append("\n```");
+        return prompt.toString();
     }
 
     public static void stop() {
@@ -255,14 +292,23 @@ public class FrontEndServer {
                     // Get AI response
                     long t0 = System.nanoTime();
                     log("/api/chat invoking assistant with message=" + userMessage);
-                    String aiResponse = assistant.chat(userMessage);
-                    if (aiResponse == null) {
-                        log("/api/chat assistant returned null response; defaulting to empty string");
-                        aiResponse = "";
-                    }
+                    Result<String> aiResult = assistant.chat(userMessage);
                     long t1 = System.nanoTime();
                     long elapsedMs = (t1 - t0) / 1_000_000L;
-                    log("/api/chat assistant.chat completed in " + elapsedMs + " ms, response length=" + (aiResponse == null ? 0 : aiResponse.length()));
+
+                    String aiResponse = null;
+                    if (aiResult != null) {
+                        aiResponse = aiResult.content();
+                        logResultMetadata(aiResult);
+                    } else {
+                        log("/api/chat assistant returned null Result object");
+                    }
+
+                    if (aiResponse == null || aiResponse.isBlank()) {
+                        aiResponse = buildEmptyResponseMessage(aiResult);
+                    }
+
+                    log("/api/chat assistant.chat completed in " + elapsedMs + " ms, response length=" + aiResponse.length());
                     log("/api/chat assistant raw response=" + aiResponse);
 
                     // Stream the response back character by character with small delays
@@ -292,6 +338,42 @@ public class FrontEndServer {
                 log("/api/chat error: " + e.toString());
             }
         }
+    }
+
+    private static void logResultMetadata(Result<String> result) {
+        if (result == null) {
+            log("/api/chat result metadata: <null>");
+            return;
+        }
+
+        FinishReason finish = result.finishReason();
+        var usage = result.tokenUsage();
+        int toolCount = result.toolExecutions() == null ? 0 : result.toolExecutions().size();
+        int intermediateCount = result.intermediateResponses() == null ? 0 : result.intermediateResponses().size();
+
+        log(String.format(
+                "/api/chat result metadata -> finish=%s, toolExecutions=%d, intermediateResponses=%d, tokenUsage=%s",
+                finish, toolCount, intermediateCount, usage));
+
+        ChatResponse finalResponse = result.finalResponse();
+        if (finalResponse != null) {
+            log("/api/chat final response=" + finalResponse);
+        }
+    }
+
+    private static String buildEmptyResponseMessage(Result<String> result) {
+        StringBuilder sb = new StringBuilder("The assistant did not return any text.");
+        if (result != null) {
+            FinishReason finish = result.finishReason();
+            if (finish != null) {
+                sb.append(" Finish reason: ").append(finish);
+            }
+            if (result.toolExecutions() != null && !result.toolExecutions().isEmpty()) {
+                sb.append(" Tool executions attempted: ").append(result.toolExecutions().size());
+            }
+        }
+        sb.append(" Please restate your request or try again.");
+        return sb.toString();
     }
 
     // Handler for reset endpoint
