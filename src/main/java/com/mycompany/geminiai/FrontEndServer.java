@@ -41,6 +41,7 @@ public class FrontEndServer {
         server.createContext("/app.js", new StaticFileHandler());
         server.createContext("/api/chat", new ChatHandler());
         server.createContext("/api/reset", new ResetHandler());
+        server.createContext("/api/run-script", new RunScriptHandler());
 
         // Use a thread pool for better performance
         ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) Executors.newFixedThreadPool(10);
@@ -195,6 +196,7 @@ public class FrontEndServer {
                 }
                 log("/api/chat parsed message length=" + userMessage.length());
                 ChatRequest chatRequest = buildChatRequest(userMessage, requestBody);
+                log("/api/chat stage=" + chatRequest.stage());
                 if (chatRequest.hasPlotContext()) {
                     log("/api/chat resolved plot context=" + chatRequest.plotContext());
                 }
@@ -271,6 +273,16 @@ public class FrontEndServer {
         }
         String plotKey = extractJsonString(requestBody, "plotKey");
         String imageSource = extractJsonString(requestBody, "imageSource");
+        String stageToken = extractJsonString(requestBody, "stage");
+        ChatStage stage = ChatStage.CODE;
+        if (stageToken != null) {
+            try {
+                stage = ChatStage.valueOf(stageToken.trim().toUpperCase());
+            } catch (IllegalArgumentException ex) {
+                log("/api/chat unrecognised stage='" + stageToken + "', defaulting to CODE");
+            }
+        }
+        String summaryText = extractJsonString(requestBody, "summary");
         PlotCustomizationContext context = null;
         if ((plotKey != null && !plotKey.isBlank()) || (imageSource != null && !imageSource.isBlank())) {
             context = PLOT_REGISTRY.resolve(plotKey, imageSource).orElse(null);
@@ -278,7 +290,7 @@ public class FrontEndServer {
                 context = context.withPlotKey(plotKey);
             }
         }
-        return context == null ? ChatRequest.of(userMessage) : new ChatRequest(userMessage, context);
+        return new ChatRequest(userMessage, context, stage, summaryText);
     }
 
     private static String extractJsonString(String json, String fieldName) {
@@ -386,6 +398,57 @@ public class FrontEndServer {
                 }
                 log("/api/reset error: " + e.toString());
             }
+        }
+    }
+
+    // Handler for executing generated R scripts
+    static class RunScriptHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            if (!"POST".equals(exchange.getRequestMethod())) {
+                exchange.sendResponseHeaders(405, -1);
+                log("/api/run-script -> 405 method not allowed: " + exchange.getRequestMethod());
+                return;
+            }
+
+            try (InputStream is = exchange.getRequestBody()) {
+                String script = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                if (script == null || script.isBlank()) {
+                    sendRunScriptResponse(exchange, false, "Script payload is empty", "");
+                    return;
+                }
+
+                RScriptExecutor.ExecutionResult result = RScriptExecutor.execute(script);
+                if (result.success()) {
+                    log("/api/run-script executed successfully (exit=" + result.exitCode() + ")");
+                } else {
+                    log("/api/run-script failed (exit=" + result.exitCode() + "): " + result.errorMessage());
+                }
+                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output());
+            } catch (Exception e) {
+                log("/api/run-script error: " + e.toString());
+                sendRunScriptResponse(exchange, false, e.getMessage(), "");
+            }
+        }
+
+        private void sendRunScriptResponse(HttpExchange exchange, boolean success, String message, String output) throws IOException {
+            String json = String.format(
+                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\"}",
+                    success ? "success" : "error",
+                    escapeJson(message == null ? "" : message),
+                    escapeJson(output == null ? "" : output)
+            );
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+            exchange.sendResponseHeaders(success ? 200 : 500, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        }
+
+        private String escapeJson(String value) {
+            return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
         }
     }
 }

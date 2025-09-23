@@ -1,3 +1,4 @@
+/* Legacy chat implementation kept for fallback reference.
 // DOM Elements
 const chatMessages = document.getElementById('chatMessages');
 const chatInput = document.getElementById('chatInput');
@@ -436,3 +437,419 @@ chatInput.addEventListener('input', function() {
     this.style.height = 'auto';
     this.style.height = Math.min(this.scrollHeight, 200) + 'px';
 });
+
+*/
+// Two-stage request workflow implementation
+const chatWindow = document.getElementById('chatWindow');
+const chatLauncher = document.getElementById('chatLauncher');
+const resetButton = document.getElementById('resetButton');
+const reportFrame = document.getElementById('reportFrame');
+const requestInput = document.getElementById('requestInput');
+const submitRequestButton = document.getElementById('submitRequestButton');
+const proceedButton = document.getElementById('proceedButton');
+const editRequestButton = document.getElementById('editRequestButton');
+const cancelSummaryButton = document.getElementById('cancelSummaryButton');
+const workflowStatus = document.getElementById('workflowStatus');
+const summarySection = document.getElementById('summarySection');
+const summaryOutput = document.getElementById('summaryOutput');
+const executionSection = document.getElementById('executionSection');
+const scriptOutput = document.getElementById('scriptOutput');
+const executionLog = document.getElementById('executionLog');
+const connectionStatus = document.getElementById('connection-status');
+
+const reportFrameBaseSrc = reportFrame ? (reportFrame.dataset.baseSrc || reportFrame.getAttribute('src')) : null;
+if (reportFrame && reportFrameBaseSrc) {
+    reportFrame.dataset.baseSrc = reportFrameBaseSrc;
+}
+
+let latestRequest = '';
+let latestSummary = '';
+let lastGeneratedScript = '';
+let isChatOpen = false;
+let isSubmitting = false;
+let isExecuting = false;
+let reportResizeObserver = null;
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.body.setAttribute('data-theme', 'light');
+    ensureChatClosed();
+    initializeWorkflowEventListeners();
+    initializeReportFrameSizing();
+    updateConnectionStatus();
+});
+
+function initializeWorkflowEventListeners() {
+    if (submitRequestButton) {
+        submitRequestButton.addEventListener('click', handleSubmitRequest);
+    }
+    if (proceedButton) {
+        proceedButton.addEventListener('click', handleProceedWithModification);
+    }
+    if (editRequestButton) {
+        editRequestButton.addEventListener('click', handleEditRequest);
+    }
+    if (cancelSummaryButton) {
+        cancelSummaryButton.addEventListener('click', resetSummaryStage);
+    }
+    if (resetButton) {
+        resetButton.addEventListener('click', resetWorkflow);
+    }
+    if (chatLauncher) {
+        chatLauncher.addEventListener('click', toggleChatWindow);
+    }
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isChatOpen) {
+            closeChatWindow();
+        }
+    });
+    if (requestInput) {
+        requestInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && event.metaKey) {
+                event.preventDefault();
+                handleSubmitRequest();
+            }
+        });
+        requestInput.addEventListener('input', autoSizeTextarea);
+        autoSizeTextarea.call(requestInput);
+    }
+}
+
+function handleSubmitRequest() {
+    if (isSubmitting || !requestInput) {
+        return;
+    }
+    const message = requestInput.value.trim();
+    if (!message) {
+        setWorkflowStatus('Please describe your desired modification first.', 'warning');
+        return;
+    }
+
+    latestRequest = message;
+    latestSummary = '';
+    lastGeneratedScript = '';
+    isSubmitting = true;
+    setWorkflowStatus('Generating a concise plan...', 'info');
+    updateButtonState();
+    summarySection.hidden = true;
+    executionSection.hidden = true;
+    executionLog.innerHTML = '';
+
+    sendStageRequest('summary', message)
+        .then(summaryText => {
+            latestSummary = summaryText;
+            renderSummary(summaryText);
+            setWorkflowStatus('Review the summary and confirm to proceed.', 'success');
+        })
+        .catch(error => {
+            console.error('Summary request failed:', error);
+            setWorkflowStatus(`Unable to generate summary: ${error.message}`, 'error');
+        })
+        .finally(() => {
+            isSubmitting = false;
+            updateButtonState();
+        });
+}
+
+function handleProceedWithModification() {
+    if (isExecuting || !latestSummary) {
+        setWorkflowStatus('Generate and review a summary before proceeding.', 'warning');
+        return;
+    }
+    isExecuting = true;
+    setWorkflowStatus('Requesting R script from Gemini...', 'info');
+    updateButtonState();
+    executionSection.hidden = true;
+    executionLog.innerHTML = '';
+
+    sendStageRequest('code', latestRequest, latestSummary)
+        .then(scriptText => {
+            lastGeneratedScript = scriptText;
+            renderScript(scriptText);
+            return executeGeneratedScript(scriptText);
+        })
+        .then(result => {
+            if (result.success) {
+                setWorkflowStatus('Report updated successfully.', 'success');
+                reloadReportFrame();
+            } else {
+                setWorkflowStatus(`Script execution failed: ${result.message}`, 'error');
+            }
+            renderExecutionLog(result);
+        })
+        .catch(error => {
+            console.error('Modification failed:', error);
+            setWorkflowStatus(`Unable to apply modification: ${error.message}`, 'error');
+        })
+        .finally(() => {
+            isExecuting = false;
+            updateButtonState();
+        });
+}
+
+function handleEditRequest() {
+    if (!requestInput) return;
+    requestInput.focus();
+    requestInput.select();
+    summarySection.hidden = true;
+    executionSection.hidden = true;
+    setWorkflowStatus('Edit your request and submit again.', 'info');
+}
+
+function resetSummaryStage() {
+    summarySection.hidden = true;
+    executionSection.hidden = true;
+    summaryOutput.innerHTML = '';
+    executionLog.innerHTML = '';
+    latestSummary = '';
+    lastGeneratedScript = '';
+    setWorkflowStatus('Summary cleared. Update your request if needed.', 'info');
+}
+
+async function resetWorkflow() {
+    if (isSubmitting || isExecuting) {
+        return;
+    }
+    try {
+        const response = await fetch('/api/reset', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        if (!response.ok) {
+            throw new Error(`Reset failed (status ${response.status})`);
+        }
+        requestInput.value = '';
+        latestRequest = '';
+        resetSummaryStage();
+        hideConnectionError();
+        setWorkflowStatus('Assistant reset.', 'success');
+    } catch (error) {
+        console.error('Error resetting workflow:', error);
+        setWorkflowStatus(`Error resetting assistant: ${error.message}`, 'error');
+        showConnectionError();
+    }
+}
+
+function renderSummary(summaryText) {
+    if (!summaryOutput) return;
+    summaryOutput.innerHTML = summaryText ? marked.parse(summaryText) : '<em>No summary returned.</em>';
+    summarySection.hidden = false;
+}
+
+function renderScript(scriptText) {
+    if (!scriptOutput) return;
+    scriptOutput.textContent = scriptText || '# No script returned';
+    executionSection.hidden = false;
+}
+
+function renderExecutionLog(result) {
+    if (!executionLog) return;
+    if (!result) {
+        executionLog.innerHTML = '';
+        return;
+    }
+    const outputHtml = result.output ? `<pre>${escapeHtml(result.output)}</pre>` : '';
+    const messageHtml = escapeHtml(result.message || (result.success ? 'Completed' : 'Failed'));
+    executionLog.innerHTML = `
+        <div class="execution-message ${result.success ? 'success' : 'error'}">${messageHtml}</div>
+        ${outputHtml}
+    `;
+}
+
+function setWorkflowStatus(message, type = 'info') {
+    if (!workflowStatus) return;
+    workflowStatus.textContent = message || '';
+    workflowStatus.className = `workflow-status ${type}`;
+    workflowStatus.hidden = !message;
+}
+
+function updateButtonState() {
+    if (submitRequestButton) {
+        submitRequestButton.disabled = isSubmitting || isExecuting;
+    }
+    if (proceedButton) {
+        proceedButton.disabled = isSubmitting || isExecuting || !latestSummary;
+    }
+    if (resetButton) {
+        resetButton.disabled = isSubmitting || isExecuting;
+    }
+    if (requestInput) {
+        requestInput.disabled = isSubmitting;
+    }
+}
+
+async function sendStageRequest(stage, message, summary = null) {
+    const payload = { message, stage };
+    if (summary) {
+        payload.summary = summary;
+    }
+
+    const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+        throw new Error(`Stage request failed with status ${response.status}`);
+    }
+
+    const text = await response.text();
+    return text.trim();
+}
+
+async function executeGeneratedScript(scriptText) {
+    const result = {
+        success: false,
+        message: '',
+        output: ''
+    };
+
+    try {
+        const response = await fetch('/api/run-script', {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            body: scriptText
+        });
+        const payload = await response.json();
+        result.success = response.ok && payload.status === 'success';
+        result.message = payload.message || (result.success ? 'Execution completed.' : 'Execution failed.');
+        result.output = payload.output || '';
+    } catch (error) {
+        result.success = false;
+        result.message = error.message;
+    }
+
+    return result;
+}
+
+function initializeReportFrameSizing() {
+    if (!reportFrame) return;
+
+    const handleFrameLoad = () => {
+        if (reportResizeObserver) {
+            reportResizeObserver.disconnect();
+            reportResizeObserver = null;
+        }
+
+        adjustReportFrameHeight();
+
+        try {
+            const frameDoc = reportFrame.contentDocument || reportFrame.contentWindow.document;
+            if (!frameDoc) return;
+
+            frameDoc.documentElement.style.background = 'transparent';
+            frameDoc.body.style.margin = '0';
+
+            if (typeof ResizeObserver === 'function') {
+                reportResizeObserver = new ResizeObserver(() => adjustReportFrameHeight());
+                reportResizeObserver.observe(frameDoc.documentElement);
+            }
+        } catch (error) {
+            console.warn('Unable to observe report frame content:', error);
+        }
+    };
+
+    reportFrame.addEventListener('load', handleFrameLoad);
+    window.addEventListener('resize', adjustReportFrameHeight);
+
+    if (reportFrame.contentDocument?.readyState === 'complete') {
+        handleFrameLoad();
+    }
+}
+
+function adjustReportFrameHeight() {
+    if (!reportFrame) return;
+    try {
+        const frameDoc = reportFrame.contentDocument || reportFrame.contentWindow.document;
+        if (!frameDoc) return;
+        const contentHeight = frameDoc.documentElement.scrollHeight;
+        const minHeight = Math.max(window.innerHeight - 160, 400);
+        reportFrame.style.height = `${Math.max(contentHeight, minHeight)}px`;
+    } catch (error) {
+        console.warn('Unable to adjust report frame height:', error);
+    }
+}
+
+function reloadReportFrame() {
+    if (!reportFrame) return;
+    const baseSrc = reportFrame.dataset.baseSrc || reportFrameBaseSrc;
+    if (!baseSrc) return;
+    const separator = baseSrc.includes('?') ? '&' : '?';
+    reportFrame.src = `${baseSrc}${separator}ts=${Date.now()}`;
+}
+
+function updateConnectionStatus() {
+    fetch('/api/chat', { method: 'GET' })
+        .then(response => {
+            if (response.ok) {
+                hideConnectionError();
+            } else {
+                showConnectionError();
+            }
+        })
+        .catch(() => showConnectionError());
+}
+
+function showConnectionError() {
+    if (!connectionStatus) return;
+    connectionStatus.textContent = 'Connection error - please check if the backend is running';
+    connectionStatus.style.display = 'block';
+}
+
+function hideConnectionError() {
+    if (!connectionStatus) return;
+    connectionStatus.style.display = 'none';
+}
+
+function openChatWindow() {
+    if (isChatOpen) return;
+    chatWindow.hidden = false;
+    chatWindow.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'true');
+    isChatOpen = true;
+    requestInput?.focus();
+}
+
+function closeChatWindow() {
+    if (!isChatOpen) return;
+    chatWindow.hidden = true;
+    chatWindow.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'false');
+    isChatOpen = false;
+    chatLauncher.focus();
+}
+
+function ensureChatClosed() {
+    chatWindow.hidden = true;
+    chatWindow.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('chat-open');
+    chatLauncher.setAttribute('aria-expanded', 'false');
+    isChatOpen = false;
+}
+
+function toggleChatWindow() {
+    if (isChatOpen) {
+        closeChatWindow();
+    } else {
+        openChatWindow();
+    }
+}
+
+function escapeHtml(value) {
+    if (!value) return '';
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function autoSizeTextarea() {
+    this.style.height = 'auto';
+    this.style.height = Math.min(this.scrollHeight, 240) + 'px';
+}

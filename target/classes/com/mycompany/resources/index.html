@@ -36,8 +36,9 @@
 
         <div id="connection-status"></div>
 
+        <!-- Legacy chat UI retained for fallback - start -->
+        <!--
         <div class="chat-messages" id="chatMessages"></div>
-        
         <div class="chat-input-container" id="chatInputContainer">
             <div class="chat-input-wrapper">
                 <textarea id="chatInput" placeholder="Describe your modification..."></textarea>
@@ -56,23 +57,55 @@
                 </button>
             </div>
         </div>
+        -->
+        <!-- Legacy chat UI retained for fallback - end -->
+
+        <div class="workflow-container" id="chatWorkflow">
+            <label for="requestInput" class="section-label">Describe the modification you need</label>
+            <textarea id="requestInput" placeholder="For example: Update the volcano plot to highlight significant genes in red and adjust the legend."></textarea>
+
+            <div class="workflow-status" id="workflowStatus" hidden></div>
+
+            <div class="workflow-actions">
+                <button type="button" class="primary-button" id="submitRequestButton">Submit Request</button>
+            </div>
+
+            <div class="summary-section" id="summarySection" hidden>
+                <div class="summary-header">
+                    <h3>AI Summary</h3>
+                    <button type="button" class="link-button" id="editRequestButton">Edit request</button>
+                </div>
+                <div class="summary-output" id="summaryOutput"></div>
+                <div class="summary-actions">
+                    <button type="button" class="primary-button" id="proceedButton">Proceed with the modification</button>
+                    <button type="button" class="secondary-button" id="cancelSummaryButton">Cancel</button>
+                </div>
+            </div>
+
+            <div class="execution-section" id="executionSection" hidden>
+                <div class="execution-header">
+                    <h3>Generated R Script</h3>
+                </div>
+                <pre class="code-output"><code id="scriptOutput"></code></pre>
+                <div class="execution-log" id="executionLog"></div>
+            </div>
+        </div>
     </div>
-    
-    <!-- Template for user messages -->
+
+    <!-- Legacy message templates retained for fallback -->
+    <!--
     <template id="userMessageTemplate">
         <div class="message-wrapper user">
             <div class="message user"></div>
         </div>
     </template>
-    
-    <!-- Template for bot messages -->
+
     <template id="botMessageTemplate">
         <div class="message-wrapper bot">
             <div class="message bot"></div>
         </div>
     </template>
-    
-    <!-- Template for the "typing..." indicator -->
+
     <template id="typingIndicatorTemplate">
         <div class="message-wrapper bot" id="loading-indicator">
             <div class="avatar bot-avatar">
@@ -87,6 +120,7 @@
             </div>
         </div>
     </template>
+    -->
 
     <!-- Theme toggle removed; defaulting to light via body[data-theme="light"] -->
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>

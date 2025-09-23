@@ -58,10 +58,21 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
                 .build();
 
         return request -> {
-            String summaryPrompt = buildSummaryPrompt(request);
-            Result<String> summaryResult = summaryService.chat(summaryPrompt);
-            String summaryText = summaryResult == null ? null : summaryResult.content();
-            logStage("Summary", summaryText);
+            if (request.stage() == ChatStage.SUMMARY) {
+                String summaryPrompt = buildSummaryPrompt(request);
+                Result<String> summaryResult = summaryService.chat(summaryPrompt);
+                String summaryText = summaryResult == null ? null : summaryResult.content();
+                logStage("Summary", summaryText);
+                return mapResult(summaryResult, null);
+            }
+
+            String summaryText = request.summary();
+            if (summaryText == null || summaryText.isBlank()) {
+                String summaryPrompt = buildSummaryPrompt(request);
+                Result<String> freshSummary = summaryService.chat(summaryPrompt);
+                summaryText = freshSummary == null ? null : freshSummary.content();
+                logStage("Summary (regenerated)", summaryText);
+            }
 
             String codePrompt = buildCodePrompt(request, summaryText);
             Result<String> codeResult = codeService.chat(codePrompt);
