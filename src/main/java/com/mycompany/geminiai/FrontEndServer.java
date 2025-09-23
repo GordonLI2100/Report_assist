@@ -1,11 +1,4 @@
 package com.mycompany.geminiai;
-import dev.langchain4j.memory.chat.MessageWindowChatMemory;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.response.ChatResponse;
-import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
-import dev.langchain4j.model.output.FinishReason;
-import dev.langchain4j.service.AiServices;
-import dev.langchain4j.service.Result;
 
 import java.io.*;
 import java.net.InetSocketAddress;
@@ -23,17 +16,18 @@ public class FrontEndServer {
 
     private static final int PORT = 8081;
     private static HttpServer server;
-    private static Assistant assistant;
-    private static final String SYSTEM_PROMPT = "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
+    private static ChatAssistantFactory assistantFactory;
+    private static ChatAssistant assistant;
     private static void log(String message) {
         System.out.println("[FrontEndServer] " + java.time.LocalTime.now() + " " + message);
     }
 
-    interface Assistant {
-        Result<String> chat(String userMessage);
-    }
+    public static void start(ChatAssistantFactory factory) throws IOException {
+        if (factory == null) {
+            throw new IllegalArgumentException("ChatAssistantFactory must not be null");
+        }
+        assistantFactory = factory;
 
-    public static void start() throws IOException {
         // Initialize the AI assistant
         initializeAssistant();
 
@@ -58,24 +52,13 @@ public class FrontEndServer {
     }
 
     private static void initializeAssistant() {
-        String apiKey = System.getenv("GEMINI_API_KEY");
-        if (apiKey == null || apiKey.isBlank()) {
-            System.err.println("Set GEMINI_API_KEY environment variable (from Google AI Studio).");
-            System.exit(1);
+        if (assistantFactory == null) {
+            throw new IllegalStateException("Assistant factory not configured");
         }
-
-        // Pick a Gemini model served by Google AI Studio (non-Vertex).
-        log("Initializing assistant with model=gemini-2.0-flash");
-        ChatModel model = GoogleAiGeminiChatModel.builder()
-                .apiKey(apiKey)
-                .modelName("gemini-2.0-flash")
-                .build();
-
-        assistant = AiServices.builder(Assistant.class)
-                .chatModel(model)
-                .systemMessageProvider(memoryId -> SYSTEM_PROMPT)
-                .chatMemory(MessageWindowChatMemory.withMaxMessages(10))
-                .build();
+        assistant = assistantFactory.createAssistant();
+        if (assistant == null) {
+            throw new IllegalStateException("Assistant factory produced null instance");
+        }
         log("Assistant initialized");
     }
 
@@ -86,11 +69,7 @@ public class FrontEndServer {
         }
     }
 
-    public static Assistant getAssistant() {
-        return assistant;
-    }
-
-    // Handler for serving static files 
+    // Handler for serving static files
     static class StaticFileHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
@@ -242,7 +221,7 @@ public class FrontEndServer {
                     // Get AI response
                     long t0 = System.nanoTime();
                     log("/api/chat invoking assistant with message=" + userMessage);
-                    Result<String> aiResult = assistant.chat(userMessage);
+                    AssistantResponse aiResult = assistant.chat(userMessage);
                     long t1 = System.nanoTime();
                     long elapsedMs = (t1 - t0) / 1_000_000L;
 
@@ -251,7 +230,7 @@ public class FrontEndServer {
                         aiResponse = aiResult.content();
                         logResultMetadata(aiResult);
                     } else {
-                        log("/api/chat assistant returned null Result object");
+                        log("/api/chat assistant returned null response");
                     }
 
                     if (aiResponse == null || aiResponse.isBlank()) {
@@ -290,32 +269,26 @@ public class FrontEndServer {
         }
     }
 
-    private static void logResultMetadata(Result<String> result) {
+    private static void logResultMetadata(AssistantResponse result) {
         if (result == null) {
             log("/api/chat result metadata: <null>");
             return;
         }
 
-        FinishReason finish = result.finishReason();
-        var usage = result.tokenUsage();
-        int intermediateCount = result.intermediateResponses() == null ? 0 : result.intermediateResponses().size();
-
         log(String.format(
                 "/api/chat result metadata -> finish=%s, intermediateResponses=%d, tokenUsage=%s",
-                finish, intermediateCount, usage));
+                result.finishReason(), result.intermediateResponseCount(), result.tokenUsageSummary()));
 
-        ChatResponse finalResponse = result.finalResponse();
-        if (finalResponse != null) {
-            log("/api/chat final response=" + finalResponse);
+        if (result.finalResponseDebug() != null) {
+            log("/api/chat final response=" + result.finalResponseDebug());
         }
     }
 
-    private static String buildEmptyResponseMessage(Result<String> result) {
+    private static String buildEmptyResponseMessage(AssistantResponse result) {
         StringBuilder sb = new StringBuilder("The assistant did not return any text.");
         if (result != null) {
-            FinishReason finish = result.finishReason();
-            if (finish != null) {
-                sb.append(" Finish reason: ").append(finish);
+            if (result.finishReason() != null) {
+                sb.append(" Finish reason: ").append(result.finishReason());
             }
         }
         sb.append(" Please restate your request or try again.");
@@ -359,5 +332,28 @@ public class FrontEndServer {
                 log("/api/reset error: " + e.toString());
             }
         }
+    }
+}
+
+interface ChatAssistant {
+
+    AssistantResponse chat(String userMessage);
+}
+
+interface ChatAssistantFactory {
+
+    ChatAssistant createAssistant();
+}
+
+record AssistantResponse(
+        String content,
+        String finishReason,
+        int intermediateResponseCount,
+        String tokenUsageSummary,
+        String finalResponseDebug
+) {
+
+    boolean hasContent() {
+        return content != null && !content.isBlank();
     }
 }

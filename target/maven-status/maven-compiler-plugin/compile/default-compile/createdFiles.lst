@@ -1,6 +1,5 @@
 com/mycompany/geminiai/FrontEndServer$ResetHandler.class
-com/mycompany/geminiai/FrontEndServer.class
 com/mycompany/geminiai/FrontEndServer$StaticFileHandler.class
+com/mycompany/geminiai/FrontEndServer.class
 com/mycompany/geminiai/FrontEndServer$ChatHandler.class
-com/mycompany/geminiai/FrontEndServer$Assistant.class
 com/mycompany/geminiai/Geminiai.class

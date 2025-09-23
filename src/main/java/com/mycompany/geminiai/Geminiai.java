@@ -7,7 +7,8 @@ public class Geminiai {
     public static void main(String[] args) {
         try {
             // Start the HTTP server
-            com.mycompany.geminiai.FrontEndServer.start();
+            ChatAssistantFactory assistantFactory = new LangchainAssistantFactory();
+            com.mycompany.geminiai.FrontEndServer.start(assistantFactory);
 
             // Keep the server running
             System.out.println("Server is running. Press Ctrl+C to stop.");
@@ -24,6 +25,9 @@ public class Geminiai {
         } catch (IOException e) {
             System.err.println("Failed to start HTTP server: " + e.getMessage());
             e.printStackTrace();
+            System.exit(1);
+        } catch (IllegalStateException e) {
+            System.err.println("Failed to initialize assistant: " + e.getMessage());
             System.exit(1);
         } catch (InterruptedException e) {
             System.out.println("\nServer interrupted. Shutting down...");
