@@ -1,11 +1,4 @@
 package com.mycompany.geminiai;
-import com.mycompany.geminiai.AgentTools.ListDirectory;
-import com.mycompany.geminiai.AgentTools.SeeImage;
-import com.mycompany.geminiai.AgentTools.ExecR;
-import com.mycompany.geminiai.AgentTools.ReadReportScript;
-import com.mycompany.geminiai.AgentTools.WriteReportScript;
-import com.mycompany.geminiai.AgentTools.RunReportScript;
-import com.mycompany.geminiai.AgentTools.ReportScriptManager;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -16,7 +9,6 @@ import dev.langchain4j.service.Result;
 
 import java.io.*;
 import java.net.InetSocketAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +24,7 @@ public class FrontEndServer {
     private static final int PORT = 8081;
     private static HttpServer server;
     private static Assistant assistant;
+    private static final String SYSTEM_PROMPT = "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
     private static void log(String message) {
         System.out.println("[FrontEndServer] " + java.time.LocalTime.now() + " " + message);
     }
@@ -78,43 +71,12 @@ public class FrontEndServer {
                 .modelName("gemini-2.0-flash")
                 .build();
 
-        String systemPrompt = buildSystemPrompt();
-
         assistant = AiServices.builder(Assistant.class)
                 .chatModel(model)
-                .tools(new ListDirectory(), new SeeImage(), new ExecR(),
-                        new ReadReportScript(), new WriteReportScript(), new RunReportScript())
-                .systemMessageProvider(memoryId -> systemPrompt)
+                .systemMessageProvider(memoryId -> SYSTEM_PROMPT)
                 .chatMemory(MessageWindowChatMemory.withMaxMessages(10))
                 .build();
         log("Assistant initialized");
-    }
-
-    private static String buildSystemPrompt() {
-        String scriptBody;
-        try {
-            scriptBody = ReportScriptManager.loadScriptText();
-        } catch (IOException e) {
-            scriptBody = "# Unable to load script.R: " + e.getMessage();
-        }
-
-        var prompt = new StringBuilder();
-        prompt.append("You are an AI assistant responsible for maintaining the R report generator.\n\n")
-                .append("Paths of interest:\n")
-                .append("- script: ").append(AgentTools.REPORT_SCRIPT.toAbsolutePath()).append('\n')
-                .append("- rendered html: ").append(AgentTools.REPORT_HTML.toAbsolutePath()).append("\n\n")
-                .append("Workflow expectations:\n")
-                .append("- Use `read_report_script` to inspect the current R source.\n")
-                .append("- Use `write_report_script` to replace the file with new content (no partial patches).\n")
-                .append("- Use `run_report_script` to regenerate the report instead of generic R tooling.\n")
-                .append("- After a successful run, include the token ")
-                .append(ReportScriptManager.REFRESH_SENTINEL)
-                .append(" in your reply so the UI refreshes the iframe.\n")
-                .append("- If the run fails, return diagnostics and do not emit the token.\n\n")
-                .append("Current Test_folder/script.R contents:\n```r\n")
-                .append(scriptBody)
-                .append("\n```");
-        return prompt.toString();
     }
 
     public static void stop() {
@@ -128,7 +90,7 @@ public class FrontEndServer {
         return assistant;
     }
 
-    // Handler for serving static files
+    // Handler for serving static files 
     static class StaticFileHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
@@ -146,18 +108,6 @@ public class FrontEndServer {
                 byte[] bytes = null;
                 String contentType = "application/octet-stream";
                 String logLabel = filePath;
-
-                if (path.startsWith("/static/")) {
-                    String rel = path.substring("/static/".length());
-                    Path candidate = AgentTools.STATIC_BASE.resolve(rel).normalize();
-                    if (candidate.startsWith(AgentTools.STATIC_BASE) && Files.isRegularFile(candidate)) {
-                        bytes = Files.readAllBytes(candidate);
-                        contentType = getContentType(candidate.getFileName().toString());
-                        logLabel = "agent-static/" + AgentTools.STATIC_BASE.relativize(candidate).toString().replace('\\', '/');
-                    } else {
-                        log("Static request under /static not found: " + candidate);
-                    }
-                }
 
                 if (bytes == null) {
                     // Try classpath first
@@ -348,12 +298,11 @@ public class FrontEndServer {
 
         FinishReason finish = result.finishReason();
         var usage = result.tokenUsage();
-        int toolCount = result.toolExecutions() == null ? 0 : result.toolExecutions().size();
         int intermediateCount = result.intermediateResponses() == null ? 0 : result.intermediateResponses().size();
 
         log(String.format(
-                "/api/chat result metadata -> finish=%s, toolExecutions=%d, intermediateResponses=%d, tokenUsage=%s",
-                finish, toolCount, intermediateCount, usage));
+                "/api/chat result metadata -> finish=%s, intermediateResponses=%d, tokenUsage=%s",
+                finish, intermediateCount, usage));
 
         ChatResponse finalResponse = result.finalResponse();
         if (finalResponse != null) {
@@ -367,9 +316,6 @@ public class FrontEndServer {
             FinishReason finish = result.finishReason();
             if (finish != null) {
                 sb.append(" Finish reason: ").append(finish);
-            }
-            if (result.toolExecutions() != null && !result.toolExecutions().isEmpty()) {
-                sb.append(" Tool executions attempted: ").append(result.toolExecutions().size());
             }
         }
         sb.append(" Please restate your request or try again.");
