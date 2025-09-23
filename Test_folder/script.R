@@ -1,6 +1,6 @@
 # Dummy Report Builder (self-contained)
-# Creates Analysis_Report.Rmd and renders it using only built-in datasets
-# No external analysis artifacts required. Images are generated locally.
+# Mirrors the ExpressAnalyst report generation pipeline using only built-in
+# datasets so it can run offline while respecting the original function layout.
 
 # ---------------------------
 # Minimal key-value store API to mimic readSet/saveSet
@@ -10,7 +10,64 @@ readSet <- function(x, key = deparse(substitute(x))) {
   if (exists(key, envir = .save_env, inherits = FALSE)) get(key, envir = .save_env) else NULL
 }
 saveSet <- function(obj, key = deparse(substitute(obj))) {
-  assign(key, obj, envir = .save_env); invisible(TRUE)
+assign(key, obj, envir = .save_env); invisible(TRUE)
+}
+
+# ---------------------------
+# Global state placeholders (mimic production signatures)
+# ---------------------------
+rmdFile <- NULL
+
+# Static registry linking report keys to original plotting functions/modules.
+# Keep helpers optional so AI hooks can surface extra context.
+REPORT_KEY_TO_PLOT_FUNC <- list(
+  volcano = list(func = "PlotDiffVolcano", module = "differential_expr", helpers = c("logFC", "FDR")),
+  heatmap = list(func = "PlotOmicsHeatmap", module = "clustering", helpers = c("zscore", "palette")),
+  gsea = list(func = "PlotGSEAEnrichment", module = "enrichment", helpers = c("barcode", "NES"))
+)
+
+getPlotFunc <- function(key) {
+  REPORT_KEY_TO_PLOT_FUNC[[key]]
+}
+
+registerPlotFunc <- function(key, func, module, helpers = NULL) {
+  REPORT_KEY_TO_PLOT_FUNC[[key]] <<- list(func = func, module = module, helpers = helpers)
+  REPORT_KEY_TO_PLOT_FUNC[[key]]
+}
+
+expose_plot_metadata <- function(key, image, prompt_helpers = NULL) {
+  meta <- getPlotFunc(key)
+  if (is.null(meta) || is.null(image)) {
+    return(invisible(NULL))
+  }
+  combined_helpers <- unique(c(meta$helpers, prompt_helpers))
+  combined_helpers <- combined_helpers[!is.na(combined_helpers)]
+  list(
+    key = key,
+    func = meta$func,
+    module = meta$module,
+    helpers = combined_helpers,
+    image = image
+  )
+}
+
+close_con <- function(conn) {
+  if (!is.null(conn) && isOpen(conn)) {
+    tryCatch(close.connection(conn, showWarnings = FALSE), error = function(e) {
+      message("Error closing connection: ", e$message)
+    })
+  }
+}
+
+SetReportImgMap <- function(mapStr) {
+  if (!requireNamespace("rjson", quietly = TRUE)) install.packages("rjson")
+  imgSet <- readSet(imgSet, "imgSet")
+  if (is.null(imgSet)) {
+    imgSet <- list()
+  }
+  imgSet$reportSet <- rjson::fromJSON(mapStr)
+  saveSet(imgSet, "imgSet")
+  invisible(imgSet$reportSet)
 }
 
 # ---------------------------
@@ -30,6 +87,13 @@ getFigWidth <- function(width = "100%", widthPdf = "100%"){
 # ---------------------------
 # Entry point
 # ---------------------------
+#' Create report of analyses
+#' @description Generates an HTML report using dummy data while mimicking the
+#'   production ExpressAnalyst workflow (readSet/saveSet, image maps, etc.).
+#' @param usrName Friendly label for the report header.
+#' @param dataName Placeholder dataset name (unused but kept for API parity).
+#' @param reportUrl Base URL for live links.
+#' @export
 PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUrl = "http://localhost") {
   # Define parameters (kept similar to the original API)
   paramSet <- list(
@@ -43,34 +107,41 @@ PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUr
   )
   saveSet(paramSet)
 
+  fig.count <<- 0
+  table.count <<- 0
+
   # Build dummy assets under ./report_assets
   assets <- GenerateDummyAssets()
   saveSet(assets, "imgSet")
 
-  # Create and open the Rmd file
-  rmdFile <- file("Analysis_Report.Rmd", "w")
-  on.exit(try(close(rmdFile), silent = TRUE), add = TRUE)
+  # Create and open the Rmd file (global to match reference implementation)
+  rmdFile <<- file("Analysis_Report.Rmd", "w")
+  if (!isOpen(rmdFile, "w")) {
+    stop("Failed to create or open Analysis_Report.Rmd for writing.")
+  }
+  on.exit(close_con(rmdFile), add = TRUE)
 
   # Write header and global opts
-  CreateHeader(usrName, rmdFile)
+  CreateHeader(usrName)
 
   # Intro/overview
-  InitAnalOverview(rmdFile)
+  InitAnalOverview()
 
   # Sections (mirror original style, but with local dummy assets)
-  CreateVolcanoDoc(reportUrl, rmdFile)
-  CreateHeatmapDoc(reportUrl, rmdFile)
-  CreateScatterDoc(reportUrl, rmdFile)
-  CreateGSEADoc(reportUrl, rmdFile)
-  CreateUpSetDoc(reportUrl, rmdFile)
-  CreateNetworkDoc(reportUrl, rmdFile)
-  CreateRidgelineDoc(reportUrl, rmdFile)
-  CreateMetaDataDoc(reportUrl, rmdFile)
+  CreateVolcanoDoc(reportUrl)
+  CreateHeatmapDoc(reportUrl)
+  CreateScatterDoc(reportUrl)
+  CreateGSEADoc(reportUrl)
+  CreateUpSetDoc(reportUrl)
+  CreateNetworkDoc(reportUrl)
+  CreateRidgelineDoc(reportUrl)
+  CreateMetaDataDoc(reportUrl)
 
   # Footer
-  CreateFooter(rmdFile)
+  CreateFooter()
 
-  close(rmdFile)
+  close_con(rmdFile)
+  rmdFile <<- NULL
 
   # Render (set RSTUDIO_PANDOC if needed)
   if (!requireNamespace("rmarkdown", quietly = TRUE)) install.packages("rmarkdown")
@@ -82,7 +153,7 @@ PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUr
 # ---------------------------
 # Header / Overview / Footer
 # ---------------------------
-CreateHeader <- function(usrName, rmdFile){
+CreateHeader <- function(usrName){
   paramSet <- readSet(paramSet, "paramSet")
   css <- ""
   if (!dir.exists("report_assets")) dir.create("report_assets")
@@ -112,7 +183,7 @@ CreateHeader <- function(usrName, rmdFile){
   cat(header, file = rmdFile, sep = "\n")
 }
 
-InitAnalOverview <- function(rmdFile){
+InitAnalOverview <- function(){
   paramSet <- readSet(paramSet, "paramSet")
   descr <- c(
     if (paramSet$anal.type == "genelist") "## 3. Visual Analytics" else "## 4. Visual Analytics",
@@ -131,7 +202,7 @@ InitAnalOverview <- function(rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateFooter <- function(rmdFile){
+CreateFooter <- function(){
   end <- c(
     "\n\n---\n\n",
     "The report was generated on `r date()` with OS: `r Sys.info()['sysname']`\n"
@@ -183,11 +254,11 @@ GenerateDummyAssets <- function(){
   # 4) GSEA heatmap + barcode (simulated)
   set.seed(2)
   mat_gsea <- matrix(rnorm(30*10), nrow = 30, dimnames = list(paste0("Gene",1:30), paste0("S",1:10)))
+  if (!requireNamespace("reshape2", quietly = TRUE)) install.packages("reshape2")
   df_g <- reshape2::melt(mat_gsea)
   g_gsea <- ggplot2::ggplot(df_g, ggplot2::aes(Var2, Var1, fill = value)) +
     ggplot2::geom_tile() + ggplot2::theme_minimal() + ggplot2::labs(title = "Dummy GSEA Heatmap", x = "Samples", y = "Genes") +
     ggplot2::theme(axis.text.y = ggplot2::element_text(size = 6))
-  if (!requireNamespace("reshape2", quietly = TRUE)) install.packages("reshape2")
   ggplot2::ggsave(p("gsea.png"), g_gsea, width = 6, height = 6, dpi = 150)
   # barcode: draw vertical lines at top-ranked positions
   set.seed(3)
@@ -246,9 +317,18 @@ GenerateDummyAssets <- function(){
 # ---------------------------
 # Section writers (use include_graphics)
 # ---------------------------
-CreateVolcanoDoc <- function(link, rmdFile){
+CreateVolcanoDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$volcano)) return()
+  ai_payload <- expose_plot_metadata("volcano", imgSet$reportSet$volcano)
+  if (!is.null(ai_payload)) {
+    # Placeholder: forward ai_payload to external AI customization service.
+    if (is.null(imgSet$aiMetadata)) {
+      imgSet$aiMetadata <- list()
+    }
+    imgSet$aiMetadata[["volcano"]] <- ai_payload
+    saveSet(imgSet, "imgSet")
+  }
   descr <- c(
     getLiveLinks(link, name = "Volcano Plot", analNavi = "volcano"),
     "",
@@ -260,12 +340,21 @@ CreateVolcanoDoc <- function(link, rmdFile){
     ""
   )
   cat(descr, file = rmdFile, sep = "\n")
-  createEnrichmentTable(imgSet, "volcano", rmdFile)
+  createEnrichmentTable(imgSet, "volcano")
 }
 
-CreateHeatmapDoc <- function(link, rmdFile){
+CreateHeatmapDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$heatmap)) return()
+  ai_payload <- expose_plot_metadata("heatmap", imgSet$reportSet$heatmap)
+  if (!is.null(ai_payload)) {
+    # Placeholder: forward ai_payload to external AI customization service.
+    if (is.null(imgSet$aiMetadata)) {
+      imgSet$aiMetadata <- list()
+    }
+    imgSet$aiMetadata[["heatmap"]] <- ai_payload
+    saveSet(imgSet, "imgSet")
+  }
   descr <- c(
     getLiveLinks(link, name = "Heatmap", analNavi = "heatmap"),
     "",
@@ -277,10 +366,10 @@ CreateHeatmapDoc <- function(link, rmdFile){
     ""
   )
   cat(descr, file = rmdFile, sep = "\n")
-  createEnrichmentTable(imgSet, "heatmap", rmdFile)
+  createEnrichmentTable(imgSet, "heatmap")
 }
 
-CreateScatterDoc <- function(link, rmdFile){
+CreateScatterDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$scatter)) return()
   descr <- c(
@@ -296,10 +385,19 @@ CreateScatterDoc <- function(link, rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateGSEADoc <- function(link, rmdFile){
+CreateGSEADoc <- function(link){
   paramSet <- readSet(paramSet, "paramSet")
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$gsea)) return()
+  ai_payload <- expose_plot_metadata("gsea", imgSet$reportSet$gsea)
+  if (!is.null(ai_payload)) {
+    # Placeholder: forward ai_payload to external AI customization service.
+    if (is.null(imgSet$aiMetadata)) {
+      imgSet$aiMetadata <- list()
+    }
+    imgSet$aiMetadata[["gsea"]] <- ai_payload
+    saveSet(imgSet, "imgSet")
+  }
   descr <- c(
     getLiveLinks(link, name = "GSEA Heatmap", analNavi = "gsea"),
     "",
@@ -316,7 +414,7 @@ CreateGSEADoc <- function(link, rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateUpSetDoc <- function(link, rmdFile){
+CreateUpSetDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$upset)) return()
   descr <- c(
@@ -331,7 +429,7 @@ CreateUpSetDoc <- function(link, rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateNetworkDoc <- function(link, rmdFile){
+CreateNetworkDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$network)) return()
   descr <- c(
@@ -346,7 +444,7 @@ CreateNetworkDoc <- function(link, rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateRidgelineDoc <- function(link, rmdFile){
+CreateRidgelineDoc <- function(link){
   imgSet <- readSet(imgSet, "imgSet")
   if (is.null(imgSet$reportSet$ridgeline)) return()
   descr <- c(
@@ -361,7 +459,7 @@ CreateRidgelineDoc <- function(link, rmdFile){
   cat(descr, file = rmdFile, sep = "\n")
 }
 
-CreateMetaDataDoc <- function(link, rmdFile){
+CreateMetaDataDoc <- function(link){
   paramSet <- readSet(paramSet, "paramSet")
   if (is.null(paramSet$dataSet$meta.info)) return()
   df <- paramSet$dataSet$meta.info
@@ -384,7 +482,7 @@ CreateMetaDataDoc <- function(link, rmdFile){
 # ---------------------------
 # Enrichment table helper (lightweight)
 # ---------------------------
-createEnrichmentTable <- function(imgSet, type, rmdFile){
+createEnrichmentTable <- function(imgSet, type){
   if (is.null(imgSet$enrTables[[type]])) return()
   dt <- imgSet$enrTables[[type]]$table
   caption <- sprintf("Table %d: Dummy enrichment results (%s)", getTableCount(), imgSet$enrTables[[type]]$library)
