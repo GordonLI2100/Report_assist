@@ -5,6 +5,8 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.service.Result;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Builds {@link ChatAssistant} instances backed by LangChain4j.
@@ -13,6 +15,8 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
 
     private static final String DEFAULT_SYSTEM_PROMPT =
             "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
+    private static final String CODE_SYSTEM_PROMPT =
+            "You are an R automation assistant. Always return valid, executable R scripts and nothing else.";
     private static final String DEFAULT_MODEL = "gemini-2.0-flash";
     private static final int DEFAULT_MEMORY_MESSAGES = 10;
 
@@ -42,16 +46,33 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
                 .modelName(modelName)
                 .build();
 
-        LangchainService service = AiServices.builder(LangchainService.class)
+        LangchainService summaryService = AiServices.builder(LangchainService.class)
                 .chatModel(model)
                 .systemMessageProvider(memoryId -> systemPrompt)
                 .chatMemory(MessageWindowChatMemory.withMaxMessages(memoryMessages))
                 .build();
 
-        return userMessage -> mapResult(service.chat(userMessage));
+        LangchainService codeService = AiServices.builder(LangchainService.class)
+                .chatModel(model)
+                .systemMessageProvider(memoryId -> CODE_SYSTEM_PROMPT)
+                .build();
+
+        return request -> {
+            String summaryPrompt = buildSummaryPrompt(request);
+            Result<String> summaryResult = summaryService.chat(summaryPrompt);
+            String summaryText = summaryResult == null ? null : summaryResult.content();
+            logStage("Summary", summaryText);
+
+            String codePrompt = buildCodePrompt(request, summaryText);
+            Result<String> codeResult = codeService.chat(codePrompt);
+            String codeText = codeResult == null ? null : codeResult.content();
+            logStage("Generated R Script", codeText);
+
+            return mapResult(codeResult, summaryText);
+        };
     }
 
-    private AssistantResponse mapResult(Result<String> result) {
+    private AssistantResponse mapResult(Result<String> result, String summaryText) {
         if (result == null) {
             return new AssistantResponse(null, null, 0, null, null);
         }
@@ -60,6 +81,10 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
         int intermediateCount = result.intermediateResponses() == null ? 0 : result.intermediateResponses().size();
         String tokenUsageSummary = result.tokenUsage() == null ? null : result.tokenUsage().toString();
         String finalResponseDebug = result.finalResponse() == null ? null : result.finalResponse().toString();
+        if (summaryText != null && !summaryText.isBlank()) {
+            String summaryDebug = "Summary: " + summaryText.replace('\n', ' ');
+            finalResponseDebug = finalResponseDebug == null ? summaryDebug : finalResponseDebug + " | " + summaryDebug;
+        }
 
         return new AssistantResponse(
                 result.content(),
@@ -70,7 +95,49 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
         );
     }
 
+    private String buildSummaryPrompt(ChatRequest request) {
+        List<String> lines = new ArrayList<>();
+        lines.add("You are a planning assistant. Summarize the user's request compactly in 1-2 sentences.");
+        lines.add("Focus on describing the desired plot customization or analysis.");
+        lines.add("Do not propose any code or actions.");
+        lines.add("\nUser request:");
+        lines.add(request.message());
+        if (request.plotContext() != null) {
+            lines.add("\nContext:");
+            lines.add(request.plotContext().toPromptFragment());
+        }
+        return String.join("\n", lines);
+    }
+
+    private String buildCodePrompt(ChatRequest request, String summaryText) {
+        List<String> lines = new ArrayList<>();
+        lines.add("Generate a complete R script that fulfils the described requirements.");
+        lines.add("Return only R code. Do not include markdown, backticks, explanations, or diagnostics.");
+        lines.add("If you cannot comply, output a single R comment explaining why.");
+        lines.add("\nUser request:");
+        lines.add(request.message());
+        if (summaryText != null && !summaryText.isBlank()) {
+            lines.add("\nSummary of intent:");
+            lines.add(summaryText);
+        }
+        if (request.plotContext() != null) {
+            lines.add("\nPlot context (function mappings and helpers):");
+            lines.add(request.plotContext().toPromptFragment());
+        }
+        return String.join("\n", lines);
+    }
+
     private interface LangchainService {
         Result<String> chat(String userMessage);
+    }
+
+    private void logStage(String label, String text) {
+        System.out.println("\n[Gemini] " + label + ":");
+        if (text == null || text.isBlank()) {
+            System.out.println("<empty>");
+        } else {
+            System.out.println(text);
+        }
+        System.out.println();
     }
 }

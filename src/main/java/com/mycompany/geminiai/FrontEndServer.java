@@ -18,6 +18,7 @@ public class FrontEndServer {
     private static HttpServer server;
     private static ChatAssistantFactory assistantFactory;
     private static ChatAssistant assistant;
+    private static final PlotMetadataRegistry PLOT_REGISTRY = PlotMetadataRegistry.defaultRegistry();
     private static void log(String message) {
         System.out.println("[FrontEndServer] " + java.time.LocalTime.now() + " " + message);
     }
@@ -185,16 +186,7 @@ public class FrontEndServer {
                 if (!requestBody.isEmpty()) {
                     log("/api/chat request body raw=" + requestBody);
                 }
-                String userMessage = null;
-
-                // Parse JSON to get user message
-                if (requestBody.contains("\"message\":")) {
-                    int start = requestBody.indexOf("\"message\":\"") + 11;
-                    int end = requestBody.indexOf("\"", start);
-                    if (end > start) {
-                        userMessage = requestBody.substring(start, end);
-                    }
-                }
+                String userMessage = extractJsonString(requestBody, "message");
 
                 if (userMessage == null || userMessage.isBlank()) {
                     exchange.sendResponseHeaders(400, -1);
@@ -202,6 +194,10 @@ public class FrontEndServer {
                     return;
                 }
                 log("/api/chat parsed message length=" + userMessage.length());
+                ChatRequest chatRequest = buildChatRequest(userMessage, requestBody);
+                if (chatRequest.hasPlotContext()) {
+                    log("/api/chat resolved plot context=" + chatRequest.plotContext());
+                }
 
                 // Set response headers for streaming
                 exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
@@ -221,7 +217,7 @@ public class FrontEndServer {
                     // Get AI response
                     long t0 = System.nanoTime();
                     log("/api/chat invoking assistant with message=" + userMessage);
-                    AssistantResponse aiResult = assistant.chat(userMessage);
+                    AssistantResponse aiResult = assistant.chat(chatRequest);
                     long t1 = System.nanoTime();
                     long elapsedMs = (t1 - t0) / 1_000_000L;
 
@@ -267,6 +263,65 @@ public class FrontEndServer {
                 log("/api/chat error: " + e.toString());
             }
         }
+    }
+
+    private static ChatRequest buildChatRequest(String userMessage, String requestBody) {
+        if (requestBody == null || requestBody.isBlank()) {
+            return ChatRequest.of(userMessage);
+        }
+        String plotKey = extractJsonString(requestBody, "plotKey");
+        String imageSource = extractJsonString(requestBody, "imageSource");
+        PlotCustomizationContext context = null;
+        if ((plotKey != null && !plotKey.isBlank()) || (imageSource != null && !imageSource.isBlank())) {
+            context = PLOT_REGISTRY.resolve(plotKey, imageSource).orElse(null);
+            if (context != null && context.plotKey() == null && plotKey != null && !plotKey.isBlank()) {
+                context = context.withPlotKey(plotKey);
+            }
+        }
+        return context == null ? ChatRequest.of(userMessage) : new ChatRequest(userMessage, context);
+    }
+
+    private static String extractJsonString(String json, String fieldName) {
+        if (json == null || json.isBlank() || fieldName == null || fieldName.isBlank()) {
+            return null;
+        }
+        String needle = "\"" + fieldName + "\"";
+        int idx = json.indexOf(needle);
+        if (idx < 0) {
+            return null;
+        }
+        idx += needle.length();
+        while (idx < json.length() && Character.isWhitespace(json.charAt(idx))) {
+            idx++;
+        }
+        if (idx >= json.length() || json.charAt(idx) != ':') {
+            return null;
+        }
+        idx++;
+        while (idx < json.length() && Character.isWhitespace(json.charAt(idx))) {
+            idx++;
+        }
+        if (idx >= json.length() || json.charAt(idx) != '"') {
+            return null;
+        }
+        idx++;
+        StringBuilder sb = new StringBuilder();
+        boolean escaped = false;
+        while (idx < json.length()) {
+            char ch = json.charAt(idx);
+            if (escaped) {
+                sb.append(ch);
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                break;
+            } else {
+                sb.append(ch);
+            }
+            idx++;
+        }
+        return sb.length() == 0 ? null : sb.toString();
     }
 
     private static void logResultMetadata(AssistantResponse result) {
@@ -337,7 +392,11 @@ public class FrontEndServer {
 
 interface ChatAssistant {
 
-    AssistantResponse chat(String userMessage);
+    AssistantResponse chat(ChatRequest request);
+
+    default AssistantResponse chat(String userMessage) {
+        return chat(ChatRequest.of(userMessage));
+    }
 }
 
 interface ChatAssistantFactory {
