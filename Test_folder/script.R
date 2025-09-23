@@ -93,8 +93,14 @@ getFigWidth <- function(width = "100%", widthPdf = "100%"){
 #' @param usrName Friendly label for the report header.
 #' @param dataName Placeholder dataset name (unused but kept for API parity).
 #' @param reportUrl Base URL for live links.
+#' @param outputDir Directory where to save the report and assets (default: current directory).
 #' @export
-PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUrl = "http://localhost") {
+PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUrl = "http://localhost", outputDir = ".") {
+  # Store original working directory and change to output directory
+  origWd <- getwd()
+  setwd(outputDir)
+  on.exit(setwd(origWd), add = TRUE)
+
   # Define parameters (kept similar to the original API)
   paramSet <- list(
     anal.type = "onedata",                 # pretend single dataset workflow
@@ -511,6 +517,6 @@ getLiveLinks <- function(link, name = "Live Link", analNavi = "", imgCmd = ""){
 # Convenience runner when sourcing this file
 # ---------------------------
 if (sys.nframe() == 0) {
-  # If the script is run directly: build the report
+  # If the script is run directly: build the report in current directory
   PrepareHTMLReport()
 }
