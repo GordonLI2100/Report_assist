@@ -346,7 +346,8 @@ body {
     color: #b91c1c;
 }
 
-.log-path {
+.log-path,
+.script-path {
     margin-top: 10px;
     font-size: 0.85rem;
     color: var(--text-color-light);

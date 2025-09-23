@@ -18,7 +18,8 @@ public final class RScriptExecutor {
 
     private static final Path WORK_DIR = Path.of("Test_folder");
     private static final Path GENERATED_SCRIPT = WORK_DIR.resolve("generated_ai_script.R");
-    private static final Duration TIMEOUT = Duration.ofMinutes(3);
+    private static final String TEMP_SCRIPT_PREFIX = "tmp_ai_script_";
+    private static final Duration TIMEOUT = Duration.ofMinutes(5);
 
     private RScriptExecutor() {
     }
@@ -29,15 +30,19 @@ public final class RScriptExecutor {
             return ExecutionResult.failure("Script content is empty");
         }
 
+        Path tempScript = null;
         try {
             Files.createDirectories(WORK_DIR);
-            Files.writeString(GENERATED_SCRIPT, sanitizedScript, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            tempScript = Files.createTempFile(WORK_DIR, TEMP_SCRIPT_PREFIX, ".R");
+            Files.writeString(tempScript, sanitizedScript, StandardCharsets.UTF_8,
+                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            persistLatestScript(sanitizedScript);
         } catch (IOException e) {
+            deleteTempScript(tempScript);
             return ExecutionResult.failure("Failed to write script: " + e.getMessage());
         }
 
-        ProcessBuilder builder = new ProcessBuilder(List.of("Rscript", GENERATED_SCRIPT.toAbsolutePath().toString()));
+        ProcessBuilder builder = new ProcessBuilder(List.of("Rscript", tempScript.toAbsolutePath().toString()));
         builder.directory(WORK_DIR.toFile());
         builder.redirectErrorStream(true);
 
@@ -45,6 +50,8 @@ public final class RScriptExecutor {
         try {
             process = builder.start();
         } catch (IOException e) {
+            persistLatestScript(sanitizedScript);
+            deleteTempScript(tempScript);
             return ExecutionResult.failure("Failed to start Rscript: " + e.getMessage());
         }
 
@@ -53,11 +60,15 @@ public final class RScriptExecutor {
             finished = process.waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            persistLatestScript(sanitizedScript);
+            deleteTempScript(tempScript);
             return ExecutionResult.failure("Rscript execution interrupted: " + e.getMessage());
         }
 
         if (!finished) {
             process.destroyForcibly();
+            persistLatestScript(sanitizedScript);
+            deleteTempScript(tempScript);
             return ExecutionResult.failure("Rscript timed out after " + TIMEOUT.toSeconds() + " seconds");
         }
 
@@ -69,11 +80,13 @@ public final class RScriptExecutor {
         }
 
         int exit = process.exitValue();
+        Path latestScript = persistLatestScript(sanitizedScript);
+        deleteTempScript(tempScript);
         if (exit == 0) {
             Path reportPath = postProcessOutputs();
-            return ExecutionResult.success(output, exit, reportPath);
+            return ExecutionResult.success(output, exit, reportPath, latestScript);
         }
-        return ExecutionResult.failure("Rscript exited with code " + exit, output, exit);
+        return ExecutionResult.failure("Rscript exited with code " + exit, output, exit, latestScript);
     }
 
     private static String sanitizeScript(String rawContent) {
@@ -98,29 +111,72 @@ public final class RScriptExecutor {
     private static Path postProcessOutputs() {
         Path html = WORK_DIR.resolve("Analysis_Report.html");
         if (Files.exists(html)) {
-            Path renamed = WORK_DIR.resolve("Analysis_Report_ai.html");
+            Path aiPath = WORK_DIR.resolve("Analysis_Report_ai.html");
             try {
-                Files.move(html, renamed, StandardCopyOption.REPLACE_EXISTING);
-                return renamed;
+                Files.copy(html, aiPath, StandardCopyOption.REPLACE_EXISTING);
+                return aiPath;
             } catch (IOException ex) {
-                System.err.println("[RScriptExecutor] Failed to rename report to _ai suffix: " + ex.getMessage());
+                System.err.println("[RScriptExecutor] Failed to copy report to _ai suffix: " + ex.getMessage());
+                return html;
             }
         }
         return null;
     }
 
-    public record ExecutionResult(boolean success, String errorMessage, String output, int exitCode, Path generatedReport) {
-        public static ExecutionResult success(String output, int exitCode, Path reportPath) {
-            return new ExecutionResult(true, "", output == null ? "" : output, exitCode, reportPath);
+    private static Path persistLatestScript(String scriptContent) {
+        try {
+            Files.createDirectories(WORK_DIR);
+            Files.writeString(GENERATED_SCRIPT, scriptContent, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+            return GENERATED_SCRIPT.toAbsolutePath();
+        } catch (IOException ex) {
+            System.err.println("[RScriptExecutor] Failed to persist generated script: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    private static void deleteTempScript(Path tempScript) {
+        if (tempScript == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempScript);
+        } catch (IOException ex) {
+            System.err.println("[RScriptExecutor] Unable to delete temporary script: " + ex.getMessage());
+        }
+    }
+
+    public record ExecutionResult(boolean success,
+                                  String errorMessage,
+                                  String output,
+                                  int exitCode,
+                                  Path generatedReport,
+                                  Path scriptPath) {
+        public static ExecutionResult success(String output, int exitCode, Path reportPath, Path scriptPath) {
+            return new ExecutionResult(true,
+                    "",
+                    output == null ? "" : output,
+                    exitCode,
+                    reportPath,
+                    scriptPath);
         }
 
         public static ExecutionResult failure(String errorMessage) {
-            return new ExecutionResult(false, errorMessage == null ? "" : errorMessage, "", -1, null);
+            return new ExecutionResult(false,
+                    errorMessage == null ? "" : errorMessage,
+                    "",
+                    -1,
+                    null,
+                    null);
         }
 
-        public static ExecutionResult failure(String errorMessage, String output, int exitCode) {
-            return new ExecutionResult(false, errorMessage == null ? "" : errorMessage,
-                    output == null ? "" : output, exitCode, null);
+        public static ExecutionResult failure(String errorMessage, String output, int exitCode, Path scriptPath) {
+            return new ExecutionResult(false,
+                    errorMessage == null ? "" : errorMessage,
+                    output == null ? "" : output,
+                    exitCode,
+                    null,
+                    scriptPath);
         }
     }
 }

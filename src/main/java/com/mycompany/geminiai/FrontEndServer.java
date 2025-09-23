@@ -431,22 +431,29 @@ public class FrontEndServer {
                 }
 
                 if (script == null || script.isBlank()) {
-                    sendRunScriptResponse(exchange, false, "Script payload is empty", "", null, null);
+                    sendRunScriptResponse(exchange, false, "Script payload is empty", "", null, null, null);
                     return;
                 }
 
                 RScriptExecutor.ExecutionResult result = RScriptExecutor.execute(script);
                 Path logPath = SessionLogger.logSession("execution", requestSummary, summary, script, result);
                 Path reportPath = result.generatedReport();
+                Path scriptPath = result.scriptPath();
                 if (result.success()) {
                     log("/api/run-script executed successfully (exit=" + result.exitCode() + ")");
                 } else {
                     log("/api/run-script failed (exit=" + result.exitCode() + "): " + result.errorMessage());
                 }
-                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output(), logPath, reportPath);
+                sendRunScriptResponse(exchange,
+                        result.success(),
+                        result.errorMessage(),
+                        result.output(),
+                        logPath,
+                        reportPath,
+                        scriptPath);
             } catch (Exception e) {
                 log("/api/run-script error: " + e.toString());
-                sendRunScriptResponse(exchange, false, e.getMessage(), "", null, null);
+                sendRunScriptResponse(exchange, false, e.getMessage(), "", null, null, null);
             }
         }
 
@@ -455,15 +462,18 @@ public class FrontEndServer {
                                            String message,
                                            String output,
                                            Path logPath,
-                                           Path reportPath) throws IOException {
+                                           Path reportPath,
+                                           Path scriptPath) throws IOException {
             String clientReportPath = toClientPath(reportPath);
+            String clientScriptPath = toClientPath(scriptPath);
             String json = String.format(
-                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\",\"logFile\":\"%s\",\"reportPath\":\"%s\"}",
+                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\",\"logFile\":\"%s\",\"reportPath\":\"%s\",\"scriptPath\":\"%s\"}",
                     success ? "success" : "error",
                     escapeJson(message == null ? "" : message),
                     escapeJson(output == null ? "" : output),
                     escapeJson(logPath == null ? "" : logPath.toAbsolutePath().toString()),
-                    escapeJson(clientReportPath)
+                    escapeJson(clientReportPath),
+                    escapeJson(clientScriptPath)
             );
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");

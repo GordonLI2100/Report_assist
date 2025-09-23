@@ -663,11 +663,15 @@ function renderExecutionLog(result) {
     }
     const outputHtml = result.output ? `<pre>${escapeHtml(result.output)}</pre>` : '';
     const logHtml = result.logFile ? `<div class="log-path">Log saved to: ${escapeHtml(result.logFile)}</div>` : '';
+    const scriptHtml = result.scriptPath ? `<div class="script-path">Latest script: ${escapeHtml(result.scriptPath)}</div>` : '';
+    const reportHtml = result.reportPath ? `<div class="report-path">Updated report: ${escapeHtml(result.reportPath)}</div>` : '';
     const messageHtml = escapeHtml(result.message || (result.success ? 'Completed' : 'Failed'));
     executionLog.innerHTML = `
         <div class="execution-message ${result.success ? 'success' : 'error'}">${messageHtml}</div>
         ${outputHtml}
         ${logHtml}
+        ${scriptHtml}
+        ${reportHtml}
     `;
 }
 
@@ -719,7 +723,8 @@ async function executeGeneratedScript(scriptText) {
         message: '',
         output: '',
         logFile: '',
-        reportPath: ''
+        reportPath: '',
+        scriptPath: ''
     };
 
     try {
@@ -738,6 +743,7 @@ async function executeGeneratedScript(scriptText) {
         result.output = payload.output || '';
         result.logFile = payload.logFile || '';
         result.reportPath = payload.reportPath || '';
+        result.scriptPath = payload.scriptPath || '';
         if (result.success && result.reportPath && reportFrame) {
             reportFrame.dataset.baseSrc = result.reportPath;
         }
