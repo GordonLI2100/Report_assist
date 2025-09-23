@@ -445,6 +445,7 @@ const chatLauncher = document.getElementById('chatLauncher');
 const resetButton = document.getElementById('resetButton');
 const reportFrame = document.getElementById('reportFrame');
 const requestInput = document.getElementById('requestInput');
+const chatHeader = document.querySelector('.chat-header');
 const submitRequestButton = document.getElementById('submitRequestButton');
 const proceedButton = document.getElementById('proceedButton');
 const editRequestButton = document.getElementById('editRequestButton');
@@ -468,6 +469,11 @@ let lastGeneratedScript = '';
 let isChatOpen = false;
 let isSubmitting = false;
 let isExecuting = false;
+let isDraggingWindow = false;
+let dragOffsetX = 0;
+let dragOffsetY = 0;
+let dragPointerId = null;
+let hasManualPosition = false;
 let reportResizeObserver = null;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -497,6 +503,12 @@ function initializeWorkflowEventListeners() {
     if (chatLauncher) {
         chatLauncher.addEventListener('click', toggleChatWindow);
     }
+    if (chatHeader) {
+        chatHeader.addEventListener('pointerdown', beginChatDrag);
+    }
+    document.addEventListener('pointermove', handleChatDrag);
+    document.addEventListener('pointerup', endChatDrag);
+    document.addEventListener('pointercancel', endChatDrag);
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && isChatOpen) {
             closeChatWindow();
@@ -650,10 +662,12 @@ function renderExecutionLog(result) {
         return;
     }
     const outputHtml = result.output ? `<pre>${escapeHtml(result.output)}</pre>` : '';
+    const logHtml = result.logFile ? `<div class="log-path">Log saved to: ${escapeHtml(result.logFile)}</div>` : '';
     const messageHtml = escapeHtml(result.message || (result.success ? 'Completed' : 'Failed'));
     executionLog.innerHTML = `
         <div class="execution-message ${result.success ? 'success' : 'error'}">${messageHtml}</div>
         ${outputHtml}
+        ${logHtml}
     `;
 }
 
@@ -703,19 +717,25 @@ async function executeGeneratedScript(scriptText) {
     const result = {
         success: false,
         message: '',
-        output: ''
+        output: '',
+        logFile: ''
     };
 
     try {
         const response = await fetch('/api/run-script', {
             method: 'POST',
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-            body: scriptText
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                scriptBase64: toBase64(scriptText),
+                summaryBase64: latestSummary ? toBase64(latestSummary) : '',
+                requestBase64: latestRequest ? toBase64(latestRequest) : ''
+            })
         });
         const payload = await response.json();
         result.success = response.ok && payload.status === 'success';
         result.message = payload.message || (result.success ? 'Execution completed.' : 'Execution failed.');
         result.output = payload.output || '';
+        result.logFile = payload.logFile || '';
     } catch (error) {
         result.success = false;
         result.message = error.message;
@@ -839,6 +859,66 @@ function toggleChatWindow() {
     }
 }
 
+function beginChatDrag(event) {
+    if (!chatWindow) return;
+    if (event.target.closest('button')) {
+        return;
+    }
+    const rect = chatWindow.getBoundingClientRect();
+    if (!hasManualPosition) {
+        chatWindow.style.left = `${rect.left}px`;
+        chatWindow.style.top = `${rect.top}px`;
+        chatWindow.style.right = 'auto';
+        chatWindow.style.bottom = 'auto';
+        hasManualPosition = true;
+    }
+    isDraggingWindow = true;
+    dragPointerId = event.pointerId;
+    dragOffsetX = event.clientX - rect.left;
+    dragOffsetY = event.clientY - rect.top;
+    if (chatHeader) {
+        try {
+            chatHeader.setPointerCapture(dragPointerId);
+        } catch (err) {
+            // ignore capture errors
+        }
+        chatHeader.classList.add('dragging');
+    }
+    event.preventDefault();
+}
+
+function handleChatDrag(event) {
+    if (!isDraggingWindow || !chatWindow) return;
+    if (dragPointerId !== null && event.pointerId !== dragPointerId) {
+        return;
+    }
+    let newLeft = event.clientX - dragOffsetX;
+    let newTop = event.clientY - dragOffsetY;
+    const maxLeft = window.innerWidth - chatWindow.offsetWidth - 16;
+    const maxTop = window.innerHeight - chatWindow.offsetHeight - 16;
+    newLeft = Math.min(Math.max(16, newLeft), Math.max(16, maxLeft));
+    newTop = Math.min(Math.max(16, newTop), Math.max(16, maxTop));
+    chatWindow.style.left = `${newLeft}px`;
+    chatWindow.style.top = `${newTop}px`;
+}
+
+function endChatDrag(event) {
+    if (!isDraggingWindow) return;
+    if (dragPointerId !== null && event.pointerId !== dragPointerId) {
+        return;
+    }
+    isDraggingWindow = false;
+    if (chatHeader && dragPointerId !== null) {
+        try {
+            chatHeader.releasePointerCapture(dragPointerId);
+        } catch (err) {
+            // ignore release errors
+        }
+        chatHeader.classList.remove('dragging');
+    }
+    dragPointerId = null;
+}
+
 function escapeHtml(value) {
     if (!value) return '';
     return value
@@ -852,4 +932,9 @@ function escapeHtml(value) {
 function autoSizeTextarea() {
     this.style.height = 'auto';
     this.style.height = Math.min(this.scrollHeight, 240) + 'px';
+}
+
+function toBase64(value) {
+    if (!value) return '';
+    return window.btoa(unescape(encodeURIComponent(value)));
 }

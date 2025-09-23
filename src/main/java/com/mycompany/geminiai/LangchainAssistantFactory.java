@@ -16,8 +16,8 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
     private static final String DEFAULT_SYSTEM_PROMPT =
             "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
     private static final String CODE_SYSTEM_PROMPT =
-            "You are an R automation assistant. Always return valid, executable R scripts and nothing else.";
-    private static final String DEFAULT_MODEL = "gemini-2.0-flash";
+            "You are an expert bioinformatician in R. Always return valid, R scripts and nothing else.";
+    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
     private static final int DEFAULT_MEMORY_MESSAGES = 10;
 
     private final String systemPrompt;

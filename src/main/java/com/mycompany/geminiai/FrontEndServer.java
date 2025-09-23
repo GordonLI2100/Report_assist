@@ -412,31 +412,50 @@ public class FrontEndServer {
             }
 
             try (InputStream is = exchange.getRequestBody()) {
-                String script = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                String payload = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+                String script;
+                String summary;
+                String requestSummary;
+
+                if (payload.trim().startsWith("{")) {
+                    String scriptBase64 = extractJsonString(payload, "scriptBase64");
+                    String summaryBase64 = extractJsonString(payload, "summaryBase64");
+                    String requestBase64 = extractJsonString(payload, "requestBase64");
+                    script = decodeBase64(scriptBase64);
+                    summary = decodeBase64(summaryBase64);
+                    requestSummary = decodeBase64(requestBase64);
+                } else {
+                    script = payload;
+                    summary = null;
+                    requestSummary = null;
+                }
+
                 if (script == null || script.isBlank()) {
-                    sendRunScriptResponse(exchange, false, "Script payload is empty", "");
+                    sendRunScriptResponse(exchange, false, "Script payload is empty", "", null);
                     return;
                 }
 
                 RScriptExecutor.ExecutionResult result = RScriptExecutor.execute(script);
+                Path logPath = SessionLogger.logSession(requestSummary, summary, script, result);
                 if (result.success()) {
                     log("/api/run-script executed successfully (exit=" + result.exitCode() + ")");
                 } else {
                     log("/api/run-script failed (exit=" + result.exitCode() + "): " + result.errorMessage());
                 }
-                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output());
+                sendRunScriptResponse(exchange, result.success(), result.errorMessage(), result.output(), logPath);
             } catch (Exception e) {
                 log("/api/run-script error: " + e.toString());
-                sendRunScriptResponse(exchange, false, e.getMessage(), "");
+                sendRunScriptResponse(exchange, false, e.getMessage(), "", null);
             }
         }
 
-        private void sendRunScriptResponse(HttpExchange exchange, boolean success, String message, String output) throws IOException {
+        private void sendRunScriptResponse(HttpExchange exchange, boolean success, String message, String output, Path logPath) throws IOException {
             String json = String.format(
-                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\"}",
+                    "{\"status\":\"%s\",\"message\":\"%s\",\"output\":\"%s\",\"logFile\":\"%s\"}",
                     success ? "success" : "error",
                     escapeJson(message == null ? "" : message),
-                    escapeJson(output == null ? "" : output)
+                    escapeJson(output == null ? "" : output),
+                    escapeJson(logPath == null ? "" : logPath.toAbsolutePath().toString())
             );
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
@@ -449,6 +468,19 @@ public class FrontEndServer {
 
         private String escapeJson(String value) {
             return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        }
+
+        private String decodeBase64(String base64) {
+            if (base64 == null || base64.isBlank()) {
+                return "";
+            }
+            try {
+                byte[] decoded = java.util.Base64.getDecoder().decode(base64);
+                return new String(decoded, StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                log("/api/run-script invalid base64 payload: " + ex.getMessage());
+                return "";
+            }
         }
     }
 }

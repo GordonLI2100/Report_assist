@@ -13,6 +13,7 @@ com/mycompany/geminiai/FrontEndServer.class
 com/mycompany/geminiai/ChatAssistantFactory.class
 com/mycompany/geminiai/PlotCustomizationContext.class
 com/mycompany/geminiai/FrontEndServer$ChatHandler.class
+com/mycompany/geminiai/SessionLogger.class
 com/mycompany/geminiai/AssistantResponse.class
 com/mycompany/geminiai/FrontEndServer$RunScriptHandler.class
 com/mycompany/geminiai/Geminiai.class
