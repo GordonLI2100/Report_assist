@@ -22,7 +22,7 @@ if (reportFrame && reportFrameBaseSrc) {
     reportFrame.dataset.baseSrc = reportFrameBaseSrc;
 }
 
-const SCRIPT_REFRESH_INTERVAL_MS = 50000;
+const SCRIPT_REFRESH_INTERVAL_MS = 10000;
 
 let latestRequest = '';
 let latestSummary = '';

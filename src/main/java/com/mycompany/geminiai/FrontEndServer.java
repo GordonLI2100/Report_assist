@@ -6,8 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Comparator;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import com.sun.net.httpserver.HttpServer;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpExchange;
@@ -19,10 +23,16 @@ public class FrontEndServer {
     private static ChatAssistantFactory assistantFactory;
     private static ChatAssistant assistant;
     private static final PlotMetadataRegistry PLOT_REGISTRY = PlotMetadataRegistry.defaultRegistry();
-    private static final Path GENERATED_SCRIPT_PATH = Path.of("Test_folder", "generated_ai_script.R");
+    private static final Path WORK_DIR = Path.of("Test_folder");
+    private static final Path GENERATED_SCRIPT_PATH = WORK_DIR.resolve("generated_ai_script.R");
+    private static final Path SCRIPT_REFERENCE = WORK_DIR.resolve("script.R");
+    private static final Path GENERATED_RMD_PATH = WORK_DIR.resolve("Analysis_Report.Rmd");
+    private static final Path REPORT_ASSETS_DIR = WORK_DIR.resolve("report_assets");
     private static void log(String message) {
         System.out.println("[FrontEndServer] " + java.time.LocalTime.now() + " " + message);
     }
+
+    private static ThreadPoolExecutor executor;
 
     public static void start(ChatAssistantFactory factory) throws IOException {
         if (factory == null) {
@@ -30,8 +40,7 @@ public class FrontEndServer {
         }
         assistantFactory = factory;
 
-        // Initialize the AI assistant
-        initializeAssistant();
+        ensureReferenceArtifacts();
 
         // Create HTTP server
         server = HttpServer.create(new InetSocketAddress(PORT), 0);
@@ -47,12 +56,14 @@ public class FrontEndServer {
 
         // Use a thread pool for better performance
         ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) Executors.newFixedThreadPool(10);
-        server.setExecutor(threadPoolExecutor);
+        executor = threadPoolExecutor;
+        server.setExecutor(executor);
 
         server.start();
         log("HTTP server started on port " + PORT);
         log("Routes: /, /styles.css, /app.js, /api/chat, /api/reset, /api/run-script, /api/generated-script");
         log("Open http://localhost:" + PORT + " in your browser");
+        initializeAssistant();
     }
 
     private static void initializeAssistant() {
@@ -67,9 +78,129 @@ public class FrontEndServer {
     }
 
     public static void stop() {
+        log("Stopping server");
         if (server != null) {
             server.stop(0);
             log("HTTP server stopped");
+            server = null;
+        }
+        shutdownExecutor();
+        cleanupGeneratedArtifacts();
+    }
+
+    private static void shutdownExecutor() {
+        if (executor == null) {
+            return;
+        }
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+                executor.awaitTermination(5, TimeUnit.SECONDS);
+            }
+        } catch (InterruptedException ex) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        } finally {
+            executor = null;
+        }
+    }
+
+    private static void cleanupGeneratedArtifacts() {
+        if (Files.notExists(WORK_DIR)) {
+            return;
+        }
+
+        try (Stream<Path> files = Files.walk(WORK_DIR)) {
+            files.sorted(Comparator.reverseOrder())
+                    .forEach(path -> {
+                        if (Files.isRegularFile(path) && shouldDeleteFile(path)) {
+                            deleteQuietly(path);
+                        } else if (Files.isDirectory(path) && shouldDeleteDirectory(path)) {
+                            deleteQuietly(path);
+                        }
+                    });
+        } catch (IOException ex) {
+            log("Failed to clean Test_folder: " + ex.getMessage());
+        }
+    }
+
+    private static boolean shouldDeleteFile(Path path) {
+        if (path.equals(GENERATED_SCRIPT_PATH) || path.equals(GENERATED_RMD_PATH)) {
+            return true;
+        }
+        String fileName = path.getFileName().toString();
+        String lowerName = fileName.toLowerCase(Locale.ROOT);
+        if (".ds_store".equals(lowerName)) {
+            return true;
+        }
+        return lowerName.endsWith(".html")
+                || lowerName.endsWith(".htm")
+                || lowerName.endsWith(".rmd")
+                || lowerName.endsWith(".png")
+                || lowerName.endsWith(".jpg")
+                || lowerName.endsWith(".jpeg")
+                || lowerName.endsWith(".svg")
+                || lowerName.endsWith(".pdf")
+                || lowerName.endsWith(".css")
+                || lowerName.endsWith(".log")
+                || lowerName.endsWith(".txt")
+                || lowerName.endsWith(".json")
+                || lowerName.endsWith(".rdata")
+                || lowerName.endsWith(".rds")
+                || lowerName.endsWith(".csv")
+                || lowerName.endsWith(".tsv")
+                || lowerName.endsWith(".xlsx");
+    }
+
+    private static boolean shouldDeleteDirectory(Path path) {
+        return path.startsWith(REPORT_ASSETS_DIR) && !path.equals(WORK_DIR);
+    }
+
+    private static void deleteQuietly(Path path) {
+        try {
+            Files.deleteIfExists(path);
+            log("Deleted " + path.toAbsolutePath());
+        } catch (IOException ex) {
+            log("Unable to delete " + path.toAbsolutePath() + ": " + ex.getMessage());
+        }
+    }
+
+    private static void ensureReferenceArtifacts() {
+        try {
+            Path scriptPath = SCRIPT_REFERENCE.toAbsolutePath().normalize();
+            Path workDirPath = WORK_DIR.toAbsolutePath().normalize();
+
+            if (Files.notExists(scriptPath)) {
+                log("Skipping reference script generation: script.R not found");
+                return;
+            }
+
+            Files.createDirectories(workDirPath);
+
+            log("Running script.R to materialise reference assets");
+            ProcessBuilder builder = new ProcessBuilder("Rscript", scriptPath.toString());
+            builder.directory(workDirPath.toFile());
+            builder.redirectErrorStream(true);
+
+            Process process = builder.start();
+            boolean finished = process.waitFor(5, TimeUnit.MINUTES);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new IllegalStateException("script.R timed out after 5 minutes");
+            }
+
+            if (process.exitValue() != 0) {
+                String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                throw new IllegalStateException("script.R exited with code " + process.exitValue() + ":\n" + output);
+            }
+
+            log("script.R completed successfully");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while running script.R", ex);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to run script.R: " + ex.getMessage(), ex);
         }
     }
 

@@ -14,7 +14,10 @@ public final class FrontEndLauncher {
 
             System.out.println("Server is running. Press Ctrl+C to stop.");
 
-            Runtime.getRuntime().addShutdownHook(new Thread(FrontEndServer::stop));
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                System.out.println("\nShutdown requested. Cleaning up...");
+                FrontEndServer.stop();
+            }));
 
             Thread.currentThread().join();
 
