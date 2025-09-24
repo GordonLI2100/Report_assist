@@ -36,7 +36,7 @@ public final class RScriptExecutor {
             tempScript = Files.createTempFile(WORK_DIR, TEMP_SCRIPT_PREFIX, ".R");
             Files.writeString(tempScript, sanitizedScript, StandardCharsets.UTF_8,
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-            persistLatestScript(sanitizedScript);
+            // Script is already saved by LangchainAssistantFactory, no need to save again
         } catch (IOException e) {
             deleteTempScript(tempScript);
             return ExecutionResult.failure("Failed to write script: " + e.getMessage());
@@ -50,7 +50,6 @@ public final class RScriptExecutor {
         try {
             process = builder.start();
         } catch (IOException e) {
-            persistLatestScript(sanitizedScript);
             deleteTempScript(tempScript);
             return ExecutionResult.failure("Failed to start Rscript: " + e.getMessage());
         }
@@ -60,14 +59,12 @@ public final class RScriptExecutor {
             finished = process.waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            persistLatestScript(sanitizedScript);
             deleteTempScript(tempScript);
             return ExecutionResult.failure("Rscript execution interrupted: " + e.getMessage());
         }
 
         if (!finished) {
             process.destroyForcibly();
-            persistLatestScript(sanitizedScript);
             deleteTempScript(tempScript);
             return ExecutionResult.failure("Rscript timed out after " + TIMEOUT.toSeconds() + " seconds");
         }
@@ -80,7 +77,8 @@ public final class RScriptExecutor {
         }
 
         int exit = process.exitValue();
-        Path latestScript = persistLatestScript(sanitizedScript);
+        // Script is already saved by LangchainAssistantFactory, return the path to it
+        Path latestScript = GENERATED_SCRIPT;
         deleteTempScript(tempScript);
         if (exit == 0) {
             Path reportPath = postProcessOutputs();
@@ -123,17 +121,6 @@ public final class RScriptExecutor {
         return null;
     }
 
-    private static Path persistLatestScript(String scriptContent) {
-        try {
-            Files.createDirectories(WORK_DIR);
-            Files.writeString(GENERATED_SCRIPT, scriptContent, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-            return GENERATED_SCRIPT.toAbsolutePath();
-        } catch (IOException ex) {
-            System.err.println("[RScriptExecutor] Failed to persist generated script: " + ex.getMessage());
-            return null;
-        }
-    }
 
     private static void deleteTempScript(Path tempScript) {
         if (tempScript == null) {

@@ -84,6 +84,8 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
 
             if (codeText != null && !codeText.isBlank()) {
                 SessionLogger.logSession(request.message(), summaryText, codeText, null);
+                // Save the R script immediately as generated_ai_script.R
+                persistLatestScript(codeText);
             }
 
             return mapResult(codeResult, summaryText);
@@ -161,6 +163,48 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
                     + REFERENCE_SCRIPT_PATH.toAbsolutePath() + ": " + ex.getMessage());
             return "";
         }
+    }
+
+    private void persistLatestScript(String scriptContent) {
+        try {
+            String sanitizedScript = sanitizeScript(scriptContent);
+            if (sanitizedScript == null || sanitizedScript.isBlank()) {
+                System.err.println("[LangchainAssistantFactory] Cannot persist empty script");
+                return;
+            }
+
+            java.nio.file.Path workDir = java.nio.file.Path.of("Test_folder");
+            java.nio.file.Path generatedScript = workDir.resolve("generated_ai_script.R");
+
+            java.nio.file.Files.createDirectories(workDir);
+            java.nio.file.Files.writeString(generatedScript, sanitizedScript, java.nio.charset.StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
+                    java.nio.file.StandardOpenOption.WRITE);
+
+            System.out.println("[LangchainAssistantFactory] Saved R script to: " + generatedScript.toAbsolutePath());
+        } catch (java.io.IOException ex) {
+            System.err.println("[LangchainAssistantFactory] Failed to persist generated script: " + ex.getMessage());
+        }
+    }
+
+    private String sanitizeScript(String rawContent) {
+        if (rawContent == null) {
+            return null;
+        }
+        String trimmed = rawContent.trim();
+        if (trimmed.startsWith("```")) {
+            int newline = trimmed.indexOf('\n');
+            if (newline >= 0) {
+                trimmed = trimmed.substring(newline + 1);
+            } else {
+                trimmed = "";
+            }
+        }
+        if (trimmed.endsWith("```")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 3);
+        }
+        return trimmed.trim();
     }
 
     private interface LangchainService {
