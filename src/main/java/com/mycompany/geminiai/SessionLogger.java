@@ -16,6 +16,8 @@ public final class SessionLogger {
     private static final Path LOG_DIRECTORY = Path.of("logs");
     private static final Path LOG_FILE = LOG_DIRECTORY.resolve("session_logs.txt");
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final int MAX_LOG_LINES = 20;
+    private static final int MAX_LOG_CHARS = 2000;
     private static boolean fileCleared = false;
 
     private SessionLogger() {

@@ -2,183 +2,100 @@ package com.mycompany.geminiai;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 import com.mycompany.geminiai.ChatRequest.PlotCustomizationContext;
 
-/**
- * Provides lookups between report keys, image sources, and the R functions that produced them.
- * Mirrors the structure described in reference_docs.txt so the Java backend can align with the
- * R-side metadata registry established in Test_folder/script.R.
- */
 public final class PlotMetadataRegistry {
 
     private final Map<String, PlotFunctionInfo> reportKeyIndex;
     private final Map<String, PlotFunctionInfo> plotTypeIndex;
-    private final Map<String, String> imageSourceToPlotType;
-    private final Map<String, List<String>> helperLookup;
 
     private PlotMetadataRegistry(Map<String, PlotFunctionInfo> reportKeyIndex,
-                                 Map<String, PlotFunctionInfo> plotTypeIndex,
-                                 Map<String, String> imageSourceToPlotType,
-                                 Map<String, List<String>> helperLookup) {
+                                 Map<String, PlotFunctionInfo> plotTypeIndex) {
         this.reportKeyIndex = Collections.unmodifiableMap(reportKeyIndex);
         this.plotTypeIndex = Collections.unmodifiableMap(plotTypeIndex);
-        this.imageSourceToPlotType = Collections.unmodifiableMap(imageSourceToPlotType);
-        this.helperLookup = Collections.unmodifiableMap(helperLookup);
     }
 
     public static PlotMetadataRegistry defaultRegistry() {
-        Map<String, PlotFunctionInfo> plotTypeIndex = new HashMap<>();
         Map<String, PlotFunctionInfo> reportKeyIndex = new HashMap<>();
+        Map<String, PlotFunctionInfo> plotTypeIndex = new HashMap<>();
 
-        register(plotTypeIndex, reportKeyIndex,
-                new PlotFunctionInfo("PlotDiffVolcano", "PlotDiffVolcano", "differential_expr", List.of("logFC", "FDR")),
-                "volcano");
+        register(reportKeyIndex, plotTypeIndex,
+                "volcano",
+                new PlotFunctionInfo("PlotDiffVolcano", "PlotDiffVolcano", "differential_expr", List.of("logFC", "FDR")));
 
-        register(plotTypeIndex, reportKeyIndex,
-                new PlotFunctionInfo("PlotOmicsHeatmap", "PlotOmicsHeatmap", "clustering", List.of("zscore", "palette")),
-                "heatmap");
+        register(reportKeyIndex, plotTypeIndex,
+                "heatmap",
+                new PlotFunctionInfo("PlotOmicsHeatmap", "PlotOmicsHeatmap", "clustering", List.of("zscore", "palette")));
 
-        register(plotTypeIndex, reportKeyIndex,
-                new PlotFunctionInfo("PlotGSEAEnrichment", "PlotGSEAEnrichment", "enrichment", List.of("barcode", "NES")),
-                "gsea");
+        register(reportKeyIndex, plotTypeIndex,
+                "gsea",
+                new PlotFunctionInfo("PlotGSEAEnrichment", "PlotGSEAEnrichment", "enrichment", List.of("barcode", "NES")));
 
-        Map<String, String> graphicsCmdToPlotType = Map.ofEntries(
-                Map.entry("dr_histogram", "PlotDRHistogram"),
-                Map.entry("dr_barplot", "PlotDRModelBars"),
-                Map.entry("qc_norm_boxplot", "PlotDataBox"),
-                Map.entry("qc_norm_pca", "PlotDataPCA"),
-                Map.entry("qc_norm_density", "PlotDataDensity"),
-                Map.entry("qc_boxplot", "PlotDataBox"),
-                Map.entry("qc_pca", "PlotDataPCA"),
-                Map.entry("qc_density", "PlotDataDensity"),
-                Map.entry("libsize", "PlotLibSizeView"),
-                Map.entry("qc_meta_pca", "PlotMetaPCA"),
-                Map.entry("qc_meta_density", "PlotMetaDensity"),
-                Map.entry("qc_norm_meanstd", "PlotDataMeanStd"),
-                Map.entry("coexp_traitheat", "PlotCEMiTreatmentHeatmap"),
-                Map.entry("coexp_dendrogram", "PlotCEMiDendro"),
-                Map.entry("coexp_scalefree", "PlotCEMiScaleFree")
-        );
-
-        Map<String, List<String>> helpers = Map.ofEntries(
-                Map.entry("PlotDataMeanStd", List.of("qc.meanstd", "meanSdPlot")),
-                Map.entry("PlotDataPCA", List.of("qc.pcaplot")),
-                Map.entry("PlotDataBox", List.of("qc.boxplot")),
-                Map.entry("PlotDataDensity", List.of("qc.density"))
-        );
-
-        return new PlotMetadataRegistry(reportKeyIndex, plotTypeIndex, graphicsCmdToPlotType, helpers);
+        return new PlotMetadataRegistry(reportKeyIndex, plotTypeIndex);
     }
 
-    private static void register(Map<String, PlotFunctionInfo> plotTypeIndex,
-                                 Map<String, PlotFunctionInfo> reportKeyIndex,
-                                 PlotFunctionInfo info,
-                                 String reportKey) {
+    private static void register(Map<String, PlotFunctionInfo> reportKeyIndex,
+                                 Map<String, PlotFunctionInfo> plotTypeIndex,
+                                 String reportKey,
+                                 PlotFunctionInfo info) {
+        reportKeyIndex.put(reportKey, info);
         plotTypeIndex.put(info.plotType(), info);
-        if (reportKeyIndex != null && reportKey != null) {
-            reportKeyIndex.put(reportKey, info);
-        }
-    }
-
-    public Optional<PlotFunctionInfo> findByReportKey(String key) {
-        if (key == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(reportKeyIndex.get(key));
-    }
-
-    public Optional<PlotFunctionInfo> findByPlotType(String plotType) {
-        if (plotType == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(plotTypeIndex.get(plotType));
     }
 
     public Optional<PlotCustomizationContext> resolve(String reportKey, String imageSource) {
+        String trimmedKey = reportKey == null ? null : reportKey.trim();
         PlotFunctionInfo info = null;
-        String plotType = null;
 
-        if (reportKey != null) {
-            info = reportKeyIndex.get(reportKey);
-            if (info != null) {
-                plotType = info.plotType();
+        if (trimmedKey != null && !trimmedKey.isEmpty()) {
+            info = reportKeyIndex.get(trimmedKey);
+        }
+
+        if (info == null && imageSource != null && !imageSource.isBlank()) {
+            info = reportKeyIndex.entrySet().stream()
+                    .filter(entry -> imageSource.contains(entry.getKey()))
+                    .map(Map.Entry::getValue)
+                    .findFirst()
+                    .orElse(null);
+            if (info == null) {
+                info = plotTypeIndex.values().stream()
+                        .filter(candidate -> imageSource.contains(candidate.plotType()))
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (info != null && (trimmedKey == null || trimmedKey.isEmpty())) {
+                trimmedKey = lookupReportKey(info);
             }
         }
 
-        if (plotType == null) {
-            plotType = resolvePlotTypeFromImage(imageSource);
-            if (plotType != null) {
-                info = plotTypeIndex.get(plotType);
-            }
-        }
-
-        if (plotType == null) {
+        if (info == null) {
             return Optional.empty();
         }
 
-        List<String> helpers = helperLookup.getOrDefault(plotType, info != null ? info.helpers() : List.of());
-        PlotFunctionInfo effectiveInfo = info;
-        if (effectiveInfo == null) {
-            effectiveInfo = new PlotFunctionInfo(plotType, plotType, null, helpers);
-        } else if (!Objects.equals(effectiveInfo.helpers(), helpers)) {
-            effectiveInfo = effectiveInfo.withHelpers(helpers);
-        }
-
-        String resolvedKey = reportKey;
-        if (resolvedKey == null) {
-            final String plotTypeForKeySearch = plotType;
-            resolvedKey = reportKeyIndex.entrySet().stream()
-                    .filter(e -> e.getValue().plotType().equals(plotTypeForKeySearch))
-                    .map(Map.Entry::getKey)
-                    .findFirst()
-                    .orElse(null);
-        }
-
-        PlotCustomizationContext context = new PlotCustomizationContext(
-                resolvedKey,
-                plotType,
-                effectiveInfo.rFunction(),
-                effectiveInfo.module(),
-                helpers,
+        return Optional.of(new PlotCustomizationContext(
+                trimmedKey,
+                info.plotType(),
+                info.rFunction(),
+                info.module(),
+                info.helpers(),
                 imageSource
-        );
-
-        return Optional.of(context);
+        ));
     }
 
-    private String resolvePlotTypeFromImage(String imageSource) {
-        if (imageSource == null || imageSource.isBlank()) {
-            return null;
-        }
-        return imageSourceToPlotType.get(imageSource);
+    private String lookupReportKey(PlotFunctionInfo info) {
+        return reportKeyIndex.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(info))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse(null);
     }
 
-    /**
-     * Simple immutable data holder for plot metadata.
-     */
     public record PlotFunctionInfo(String plotType, String rFunction, String module, List<String> helpers) {
         public PlotFunctionInfo {
             helpers = helpers == null ? List.of() : List.copyOf(helpers);
-        }
-
-        public PlotFunctionInfo withHelpers(List<String> extra) {
-            if (extra == null || extra.isEmpty()) {
-                return this;
-            }
-            LinkedHashMap<String, Boolean> merged = new LinkedHashMap<>();
-            helpers.forEach(h -> merged.put(h, Boolean.TRUE));
-            for (String helper : extra) {
-                if (helper != null && !helper.isBlank()) {
-                    merged.put(helper, Boolean.TRUE);
-                }
-            }
-            return new PlotFunctionInfo(plotType, rFunction, module, List.copyOf(merged.keySet()));
         }
     }
 }

@@ -31,7 +31,6 @@ This dummy report mirrors the structure of the production report but uses only b
 <div style='text-align:right'><a href='http://localhost&analNavi=volcano' target='_top'>Live Link</a></div>
 
 Volcano plot (simulated with random data) shows effect size vs significance.
-There are 6 significant features in this volcano plot.
 
 ```{r fig.align='center', fig.cap='Figure 1: Volcano Plot', out.width='90%' }
 knitr::include_graphics('report_assets/volcano.png')
@@ -60,6 +59,7 @@ knitr::kable(imgSet$enrTables[["heatmap"]][["table"]], caption = 'Table 2: Dummy
 <div style='text-align:right'><a href='http://localhost&analNavi=scatter' target='_top'>Live Link</a></div>
 
 PCA of iris dataset.
+The PCA plot shows 3 groups
 
 ```{r fig.align='center', fig.cap='Figure 3: PCA Scatter', out.width='90%' }
 knitr::include_graphics('report_assets/pca.png')

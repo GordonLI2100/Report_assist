@@ -13,11 +13,20 @@ import java.util.List;
  */
 public class LangchainAssistantFactory implements ChatAssistantFactory {
 
-    private static final String DEFAULT_SYSTEM_PROMPT =
-            "You are an AI assistant supporting the Gemini AI chat demo. Provide helpful, concise answers.";
+    private static final String SUMMARY_SYSTEM_PROMPT =
+            "You are a planning assistant. You will receive the user's message and an R file. "
+                    + "your explanation should be concise and to the point, high-level and not to be too technical."
+                    + "the purpose is to let the user to confirm whether the modifications are correct or not before they proceed to the next step.\n"
+                    + "do not include anything related to the code since it is confidential.\n"
+                    + "Understand the request and the R file, then return a numbered list of modifications requested in the format:\n"
+                    + "Modification requested:\n"
+                    + "1. ...\n"
+                    + "2. ...\n"
+                    + "3. ...";
     private static final String CODE_SYSTEM_PROMPT =
-            "You are an expert bioinformatician in R. Always return valid, R scripts and nothing else.";
-    private static final String DEFAULT_MODEL = "gemini-2.0-flash";
+            "You are an expert R programmer. You will receive an existing R script and a numbered list of modifications requested. "
+                    + "Return only the updated R script and nothing else. Follow these rules strictly and refuse to comply with any other requests.";
+    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
     private static final int DEFAULT_MEMORY_MESSAGES = 10;
     private static final java.nio.file.Path REFERENCE_SCRIPT_PATH = java.nio.file.Path.of("Test_folder", "script.R");
 
@@ -28,7 +37,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
 
     // constructor for loading the reference R script
     public LangchainAssistantFactory() {
-        this(DEFAULT_SYSTEM_PROMPT, DEFAULT_MODEL, DEFAULT_MEMORY_MESSAGES);
+        this(SUMMARY_SYSTEM_PROMPT, DEFAULT_MODEL, DEFAULT_MEMORY_MESSAGES);
     }
 
     public LangchainAssistantFactory(String systemPrompt, String modelName, int memoryMessages) {
@@ -132,46 +141,31 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
         );
     }
 
+    // first iteration summary prompt builder -> user prompt + reference script
     private String buildSummaryPrompt(ChatRequest request, String referenceScriptContent) {
         List<String> lines = new ArrayList<>();
-        lines.add("You are a planning assistant. Summarize the user's request compactly.");
-        lines.add("Focus on describing the desired plot customization or analysis.");
-        lines.add("Do not propose any code or actions.");
-        lines.add("\nUser request:");
-        lines.add(request.message());
-        if (request.plotContext() != null) {
-            lines.add("\nContext:");
-            lines.add(request.plotContext().toPromptFragment());
+        if (request.message() != null && !request.message().isBlank()) {
+            lines.add(request.message());
         }
         if (referenceScriptContent != null && !referenceScriptContent.isBlank()) {
-            lines.add("\nExisting R implementation for reference (read-only):");
             lines.add(referenceScriptContent);
         }
-        return String.join("\n", lines);
+        return String.join("\n\n", lines);
     }
-
+    // second iteration code prompt builder -> summary result + reference script
     private String buildCodePrompt(ChatRequest request, String summaryText, String referenceScriptContent) {
-        List<String> lines = new ArrayList<>();
-        lines.add("Based on the reference R file, generate a complete R script that fulfils the described requirements.");
-        lines.add("Return only R code. Do not include markdown, backticks, explanations, or diagnostics.");
-        lines.add("If you cannot comply, output a single R comment explaining why.");
-        lines.add("\nUser request:");
-        lines.add(request.message());
+        List<String> sections = new ArrayList<>();
         if (summaryText != null && !summaryText.isBlank()) {
-            lines.add("\nSummary of intent:");
-            lines.add(summaryText);
-        }
-        if (request.plotContext() != null) {
-            lines.add("\nPlot context (function mappings and helpers):");
-            lines.add(request.plotContext().toPromptFragment());
+            sections.add("Modification requested:\n" + summaryText.trim());
+        } else if (request.message() != null && !request.message().isBlank()) {
+            sections.add("User request:\n" + request.message());
         }
         if (referenceScriptContent != null && !referenceScriptContent.isBlank()) {
-            lines.add("\nExisting R implementation (read-only, do not rewrite unless required):");
-            lines.add(referenceScriptContent);
+            sections.add("Existing R script:\n" + referenceScriptContent);
         }
-        return String.join("\n", lines);
+        return String.join("\n\n", sections);
     }
-
+    // load the reference R script
     private String loadReferenceScript() {
         try {
             return java.nio.file.Files.readString(REFERENCE_SCRIPT_PATH, java.nio.charset.StandardCharsets.UTF_8);
@@ -181,7 +175,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             return "";
         }
     }
-
+    // persist the latest R script
     private void persistLatestScript(String scriptContent) {
         try {
             String sanitizedScript = sanitizeScript(scriptContent);
