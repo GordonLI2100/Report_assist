@@ -18,7 +18,7 @@
             <configuration>
               <transformers>
                 <transformer>
-                  <mainClass>com.mycompany.geminiai.Geminiai</mainClass>
+                  <mainClass>com.mycompany.geminiai.FrontEndLauncher</mainClass>
                 </transformer>
               </transformers>
             </configuration>
@@ -30,7 +30,7 @@
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <exec.mainClass>com.mycompany.geminiai.Geminiai</exec.mainClass>
+    <exec.mainClass>com.mycompany.geminiai.FrontEndLauncher</exec.mainClass>
     <langchain4j.version>1.5.0</langchain4j.version>
   </properties>
 </project>

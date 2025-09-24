@@ -7,6 +7,7 @@ com/mycompany/geminiai/FrontEndServer$StaticFileHandler.class
 com/mycompany/geminiai/PlotMetadataRegistry.class
 com/mycompany/geminiai/LangchainAssistantFactory$LangchainService.class
 com/mycompany/geminiai/RScriptExecutor.class
+com/mycompany/geminiai/FrontEndLauncher.class
 com/mycompany/geminiai/LangchainAssistantFactory.class
 com/mycompany/geminiai/RScriptExecutor$ExecutionResult.class
 com/mycompany/geminiai/FrontEndServer.class
@@ -17,4 +18,3 @@ com/mycompany/geminiai/ChatRequest$PlotCustomizationContext.class
 com/mycompany/geminiai/SessionLogger.class
 com/mycompany/geminiai/AssistantResponse.class
 com/mycompany/geminiai/FrontEndServer$RunScriptHandler.class
-com/mycompany/geminiai/Geminiai.class

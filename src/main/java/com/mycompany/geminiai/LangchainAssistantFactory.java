@@ -26,6 +26,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
     private final int memoryMessages;
     private final String referenceScript;
 
+    // constructor for loading the reference R script
     public LangchainAssistantFactory() {
         this(DEFAULT_SYSTEM_PROMPT, DEFAULT_MODEL, DEFAULT_MEMORY_MESSAGES);
     }
@@ -44,28 +45,36 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             throw new IllegalStateException("Set GEMINI_API_KEY environment variable (from Google AI Studio).");
         }
 
+        // chatbot builder
         ChatModel model = GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelName)
                 .build();
 
+        // chatbot builder for first iteration: summarize user's request.
         LangchainService summaryService = AiServices.builder(LangchainService.class)
                 .chatModel(model)
                 .systemMessageProvider(memoryId -> systemPrompt)
                 .chatMemory(MessageWindowChatMemory.withMaxMessages(memoryMessages))
                 .build();
 
+        // chatbot builder for second iteration: generate R script.
         LangchainService codeService = AiServices.builder(LangchainService.class)
                 .chatModel(model)
                 .systemMessageProvider(memoryId -> CODE_SYSTEM_PROMPT)
                 .build();
 
+        // route request to SUMMARY or CODE service based on the stage.
         return request -> {
             if (request.stage() == ChatRequest.ChatStage.SUMMARY) {
                 String summaryPrompt = buildSummaryPrompt(request, referenceScript);
                 Result<String> summaryResult = summaryService.chat(summaryPrompt);
                 String summaryText = summaryResult == null ? null : summaryResult.content();
+                String summaryRawResponse = summaryResult == null || summaryResult.finalResponse() == null
+                        ? null
+                        : summaryResult.finalResponse().toString();
                 logStage("Summary", summaryText);
+                SessionLogger.logSession("summary", request.message(), summaryText, null, summaryPrompt, summaryRawResponse, null);
                 return mapResult(summaryResult, null);
             }
 
@@ -74,16 +83,24 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
                 String summaryPrompt = buildSummaryPrompt(request, referenceScript);
                 Result<String> freshSummary = summaryService.chat(summaryPrompt);
                 summaryText = freshSummary == null ? null : freshSummary.content();
+                String summaryRawResponse = freshSummary == null || freshSummary.finalResponse() == null
+                        ? null
+                        : freshSummary.finalResponse().toString();
                 logStage("Summary (regenerated)", summaryText);
+                SessionLogger.logSession("summary-regenerated", request.message(), summaryText, null, summaryPrompt, summaryRawResponse, null);
             }
 
             String codePrompt = buildCodePrompt(request, summaryText, referenceScript);
             Result<String> codeResult = codeService.chat(codePrompt);
             String codeText = codeResult == null ? null : codeResult.content();
+            String codeRawResponse = codeResult == null || codeResult.finalResponse() == null
+                    ? null
+                    : codeResult.finalResponse().toString();
             logStage("Generated R Script", codeText);
 
+            SessionLogger.logSession("generation", request.message(), summaryText, codeText, codePrompt, codeRawResponse, null);
+
             if (codeText != null && !codeText.isBlank()) {
-                SessionLogger.logSession(request.message(), summaryText, codeText, null);
                 // Save the R script immediately as generated_ai_script.R
                 persistLatestScript(codeText);
             }
@@ -91,7 +108,7 @@ public class LangchainAssistantFactory implements ChatAssistantFactory {
             return mapResult(codeResult, summaryText);
         };
     }
-
+    // map the result to the AssistantResponse object from Langchain4j's response object 
     private AssistantResponse mapResult(Result<String> result, String summaryText) {
         if (result == null) {
             return new AssistantResponse(null, null, 0, null, null);

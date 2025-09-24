@@ -21,14 +21,36 @@ public final class SessionLogger {
     private SessionLogger() {
     }
 
-    public static synchronized Path logSession(String request, String summary, String script, RScriptExecutor.ExecutionResult result) {
-        return logSession(null, request, summary, script, result);
+    public static synchronized Path logSession(String request,
+                                               String summary,
+                                               String script,
+                                               RScriptExecutor.ExecutionResult result) {
+        return logSession(null, request, summary, script, null, null, result);
+    }
+
+    public static synchronized Path logSession(String request,
+                                               String summary,
+                                               String script,
+                                               String llmPrompt,
+                                               String llmRawResponse,
+                                               RScriptExecutor.ExecutionResult result) {
+        return logSession(null, request, summary, script, llmPrompt, llmRawResponse, result);
     }
 
     public static synchronized Path logSession(String stageLabel,
                                                String request,
                                                String summary,
                                                String script,
+                                               RScriptExecutor.ExecutionResult result) {
+        return logSession(stageLabel, request, summary, script, null, null, result);
+    }
+
+    public static synchronized Path logSession(String stageLabel,
+                                               String request,
+                                               String summary,
+                                               String script,
+                                               String llmPrompt,
+                                               String llmRawResponse,
                                                RScriptExecutor.ExecutionResult result) {
         try {
             Files.createDirectories(LOG_DIRECTORY);
@@ -45,6 +67,12 @@ public final class SessionLogger {
             }
             if (script != null && !script.isBlank()) {
                 entry.append("Generated Script:\n").append(script.trim()).append('\n');
+            }
+            if (llmPrompt != null && !llmPrompt.isBlank()) {
+                entry.append("LLM Prompt:\n").append(llmPrompt.trim()).append('\n');
+            }
+            if (llmRawResponse != null && !llmRawResponse.isBlank()) {
+                entry.append("LLM Raw Response:\n").append(llmRawResponse.trim()).append('\n');
             }
             if (result != null) {
                 entry.append("Execution Status: ").append(result.success() ? "SUCCESS" : "FAILED");

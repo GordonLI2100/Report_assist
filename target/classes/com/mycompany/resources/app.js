@@ -90,6 +90,16 @@ function initializeWorkflowEventListeners() {
         requestInput.addEventListener('input', autoSizeTextarea);
         autoSizeTextarea.call(requestInput);
     }
+
+    const executeButton = document.getElementById('executeScriptButton');
+    if (executeButton) {
+        executeButton.addEventListener('click', () => {
+            if (!lastGeneratedScript || executeButton.disabled) {
+                return;
+            }
+            executeGeneratedScriptWithButton(lastGeneratedScript);
+        });
+    }
 }
 
 function handleSubmitRequest() {
@@ -111,6 +121,7 @@ function handleSubmitRequest() {
     summarySection.hidden = true;
     executionSection.hidden = true;
     executionLog.innerHTML = '';
+    disableExecuteButton();
 
     sendStageRequest('summary', message)
         .then(summaryText => {
@@ -173,6 +184,7 @@ function resetSummaryStage() {
     latestSummary = '';
     lastGeneratedScript = '';
     setWorkflowStatus('Summary cleared. Update your request if needed.', 'info');
+    disableExecuteButton();
 }
 
 async function resetWorkflow() {
@@ -219,9 +231,11 @@ function renderScript(scriptText) {
         if (executionSection) {
             executionSection.hidden = false;
         }
+        enableExecuteButton();
     } else {
         scriptOutputElement.textContent = '# No script returned';
         scriptOutputElement.className = '';
+        disableExecuteButton();
     }
 }
 
@@ -265,10 +279,28 @@ function updateButtonState() {
     if (requestInput) {
         requestInput.disabled = isSubmitting;
     }
-    // Update the execute script button if it exists
+    updateExecuteButtonState();
+}
+
+function updateExecuteButtonState() {
+    const executeButton = document.getElementById('executeScriptButton');
+    if (!executeButton) {
+        return;
+    }
+    const hasScript = !!lastGeneratedScript;
+    executeButton.disabled = !hasScript || isSubmitting || isExecuting;
+}
+
+function enableExecuteButton() {
+    lastGeneratedScript = lastGeneratedScript?.trim() || '';
+    updateExecuteButtonState();
+}
+
+function disableExecuteButton() {
+    lastGeneratedScript = lastGeneratedScript?.trim() || '';
     const executeButton = document.getElementById('executeScriptButton');
     if (executeButton) {
-        executeButton.disabled = isSubmitting || isExecuting;
+        executeButton.disabled = true;
     }
 }
 
@@ -381,9 +413,12 @@ async function refreshGeneratedScriptIfPresent(force = false) {
         const scriptText = await fetchLatestGeneratedScript();
         if (scriptText) {
             renderScript(scriptText);
+        } else {
+            disableExecuteButton();
         }
     } catch (error) {
         console.warn('No generated script available yet:', error.message);
+        disableExecuteButton();
     }
 }
 

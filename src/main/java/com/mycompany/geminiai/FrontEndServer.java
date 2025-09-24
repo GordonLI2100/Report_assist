@@ -239,6 +239,9 @@ public class FrontEndServer {
 
                     log("/api/chat assistant.chat completed in " + elapsedMs + " ms, response length=" + aiResponse.length());
                     log("/api/chat assistant raw response=" + aiResponse);
+                    if (aiResult != null && aiResult.finalResponseDebug() != null) {
+                        SessionLogger.logSession("chat-response", userMessage, null, aiResponse, null, aiResult.finalResponseDebug(), null);
+                    }
 
                     // Stream the response back character by character with small delays
                     // This simulates streaming for a better user experience
@@ -438,7 +441,7 @@ public class FrontEndServer {
                 }
 
                 RScriptExecutor.ExecutionResult result = RScriptExecutor.execute(script);
-                Path logPath = SessionLogger.logSession("execution", requestSummary, summary, script, result);
+                Path logPath = SessionLogger.logSession("execution", requestSummary, summary, script, null, null, result);
                 Path reportPath = result.generatedReport();
                 Path scriptPath = result.scriptPath();
                 if (result.success()) {

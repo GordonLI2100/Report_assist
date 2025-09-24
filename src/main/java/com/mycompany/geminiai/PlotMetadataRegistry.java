@@ -48,44 +48,6 @@ public final class PlotMetadataRegistry {
                 new PlotFunctionInfo("PlotGSEAEnrichment", "PlotGSEAEnrichment", "enrichment", List.of("barcode", "NES")),
                 "gsea");
 
-        // Fallback entries for QC graphics (mirrors GRAPHICS_CMD_TO_R_FUNC in reference docs)
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDataBox", "PlotDataBox", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDataPCA", "PlotDataPCA", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDataDensity", "PlotDataDensity", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDataMeanStd", "PlotDataMeanStd", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotLibSizeView", "PlotLibSizeView", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotMetaPCA", "PlotMetaPCA", "metadata", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotMetaDensity", "PlotMetaDensity", "metadata", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDRHistogram", "PlotDRHistogram", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotDRModelBars", "PlotDRModelBars", "qc", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotCEMiTreatmentHeatmap", "PlotCEMiTreatmentHeatmap", "coexpression", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotCEMiDendro", "PlotCEMiDendro", "coexpression", List.of()),
-                null);
-        register(plotTypeIndex, null,
-                new PlotFunctionInfo("PlotCEMiScaleFree", "PlotCEMiScaleFree", "coexpression", List.of()),
-                null);
-
         Map<String, String> graphicsCmdToPlotType = Map.ofEntries(
                 Map.entry("dr_histogram", "PlotDRHistogram"),
                 Map.entry("dr_barplot", "PlotDRModelBars"),
@@ -190,26 +152,9 @@ public final class PlotMetadataRegistry {
         return Optional.of(context);
     }
 
-    public Map<String, PlotFunctionInfo> reportKeyIndex() {
-        return reportKeyIndex;
-    }
-
-    public Map<String, PlotFunctionInfo> plotTypeIndex() {
-        return plotTypeIndex;
-    }
-
     private String resolvePlotTypeFromImage(String imageSource) {
         if (imageSource == null || imageSource.isBlank()) {
             return null;
-        }
-        if (imageSource.contains("Gene_")) {
-            return "PlotSelectedGene";
-        }
-        if (imageSource.contains("GeneRaw_")) {
-            return "PlotSelectedGeneRaw";
-        }
-        if (imageSource.contains("GeneMulti_")) {
-            return "UpdateMultifacPlot";
         }
         return imageSourceToPlotType.get(imageSource);
     }
