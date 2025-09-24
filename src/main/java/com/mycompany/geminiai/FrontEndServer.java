@@ -19,6 +19,7 @@ public class FrontEndServer {
     private static ChatAssistantFactory assistantFactory;
     private static ChatAssistant assistant;
     private static final PlotMetadataRegistry PLOT_REGISTRY = PlotMetadataRegistry.defaultRegistry();
+    private static final Path GENERATED_SCRIPT_PATH = Path.of("Test_folder", "generated_ai_script.R");
     private static void log(String message) {
         System.out.println("[FrontEndServer] " + java.time.LocalTime.now() + " " + message);
     }
@@ -42,6 +43,7 @@ public class FrontEndServer {
         server.createContext("/api/chat", new ChatHandler());
         server.createContext("/api/reset", new ResetHandler());
         server.createContext("/api/run-script", new RunScriptHandler());
+        server.createContext("/api/generated-script", new GeneratedScriptHandler());
 
         // Use a thread pool for better performance
         ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) Executors.newFixedThreadPool(10);
@@ -49,7 +51,7 @@ public class FrontEndServer {
 
         server.start();
         log("HTTP server started on port " + PORT);
-        log("Routes: /, /styles.css, /app.js, /api/chat, /api/reset");
+        log("Routes: /, /styles.css, /app.js, /api/chat, /api/reset, /api/run-script, /api/generated-script");
         log("Open http://localhost:" + PORT + " in your browser");
     }
 
@@ -513,6 +515,42 @@ public class FrontEndServer {
             } catch (IllegalArgumentException ex) {
                 log("/api/run-script invalid base64 payload: " + ex.getMessage());
                 return "";
+            }
+        }
+    }
+
+    // Handler for serving the latest generated R script
+    static class GeneratedScriptHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            if (!"GET".equals(exchange.getRequestMethod())) {
+                exchange.getResponseHeaders().set("Allow", "GET");
+                exchange.sendResponseHeaders(405, -1);
+                log("/api/generated-script -> 405 method not allowed: " + exchange.getRequestMethod());
+                return;
+            }
+
+            try {
+                if (!Files.exists(GENERATED_SCRIPT_PATH)) {
+                    exchange.sendResponseHeaders(404, -1);
+                    log("/api/generated-script -> 404 not found");
+                    return;
+                }
+                byte[] bytes = Files.readAllBytes(GENERATED_SCRIPT_PATH);
+                exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+                exchange.sendResponseHeaders(200, bytes.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(bytes);
+                }
+                log("/api/generated-script served " + GENERATED_SCRIPT_PATH.toAbsolutePath());
+            } catch (Exception ex) {
+                String response = "Error: " + ex.getMessage();
+                exchange.sendResponseHeaders(500, response.length());
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(response.getBytes(StandardCharsets.UTF_8));
+                }
+                log("/api/generated-script error: " + ex);
             }
         }
     }

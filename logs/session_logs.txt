@@ -1,8 +1,8 @@
-=== Session 2025-09-24 08:47:52 ===
+=== Session 2025-09-24 09:37:33 ===
 Request:
-highlight the significant features in the volcano plot
+remove the volcano plot
 Summary:
-The user wants to highlight specific features on the volcano plot generated in the report.
+The user wants to remove the volcano plot from the generated report.
 Generated Script:
 ```R
 # Dummy Report Builder (self-contained)
@@ -141,7 +141,7 @@ PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUr
   InitAnalOverview()
 
   # Sections (mirror original style, but with local dummy assets)
-  CreateVolcanoDoc(reportUrl)
+  #CreateVolcanoDoc(reportUrl) # removed
   CreateHeatmapDoc(reportUrl)
   CreateScatterDoc(reportUrl)
   CreateGSEADoc(reportUrl)
@@ -203,7 +203,7 @@ InitAnalOverview <- function(){
     "",
     "This dummy report mirrors the structure of the production report but uses only built-in datasets (iris, mtcars) to generate figures locally.",
     "",
-    "- Volcano Plot (simulated)",
+    #"- Volcano Plot (simulated)", # removed
     "- Heatmap",
     "- Dimension Reduction (PCA)",
     "- GSEA Heatmap (simulated)",
@@ -347,26 +347,8 @@ CreateVolcanoDoc <- function(link){
     "",
     "Volcano plot (simulated with random data) shows effect size vs significance.",
     "",
-    sprintf("```{r fig.align='center', fig.cap='Figure %d: Volcano Plot', out.width='%s'}", getFigCount(), getFigWidth("90%")),
+    sprintf("```{r fig.align='center', fig.cap='Figure %d: Volcano Plot', out.width='%s' }", getFigCount(), getFigWidth("90%")),
     sprintf("knitr::include_graphics('%s')", imgSet$reportSet$volcano),
-    # Add code to highlight significant features
-    "```",
-    "",
-    "```{r highlight_volcano, fig.height=6, fig.width=8, fig.cap='Highlighted Volcano Plot'}",
-    "library(ggplot2)",
-    "df_vol <- data.frame(",
-    "  logFC = rnorm(400, sd = 1.2),",
-    "  negLogP = -log10(runif(400, min = 1e-6, max = 1))",
-    ")",
-    "df_vol$sig <- with(df_vol, negLogP > 1.3 & abs(logFC) > 1)",
-    "significant_genes <- subset(df_vol, sig == TRUE)",
-    "ggplot(df_vol, aes(logFC, negLogP)) +",
-    "  geom_point(aes(alpha = sig), size = 1.2) +",
-    "  geom_vline(xintercept = c(-1,1), linetype = 2) +",
-    "  geom_hline(yintercept = 1.3, linetype = 2) +",
-    "  geom_point(data = significant_genes, aes(logFC, negLogP), color = 'red', size = 2) +", # Highlight significant genes
-    "  labs(title = 'Volcano Plot with Highlighted Significant Features', x = 'log2 Fold Change', y = '-log10 p-value') +",
-    "  theme_minimal()",
     "```",
     ""
   )

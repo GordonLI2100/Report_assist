@@ -1,6 +1,7 @@
 com/mycompany/geminiai/FrontEndServer$ResetHandler.class
 com/mycompany/geminiai/PlotMetadataRegistry$PlotFunctionInfo.class
 com/mycompany/geminiai/ChatAssistant.class
+com/mycompany/geminiai/FrontEndServer$GeneratedScriptHandler.class
 com/mycompany/geminiai/ChatRequest.class
 com/mycompany/geminiai/FrontEndServer$StaticFileHandler.class
 com/mycompany/geminiai/PlotMetadataRegistry.class
