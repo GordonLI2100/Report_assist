@@ -48,6 +48,10 @@ document.addEventListener('DOMContentLoaded', () => {
     updateConnectionStatus();
     refreshGeneratedScriptIfPresent();
     startScriptPolling();
+    if (executionSection) {
+        executionSection.hidden = false;
+    }
+    updateExecuteButtonState();
 });
 
 function initializeWorkflowEventListeners() {
@@ -119,7 +123,6 @@ function handleSubmitRequest() {
     setWorkflowStatus('Generating a concise plan...', 'info');
     updateButtonState();
     summarySection.hidden = true;
-    executionSection.hidden = true;
     executionLog.innerHTML = '';
     disableExecuteButton();
 
@@ -147,7 +150,6 @@ function handleProceedWithModification() {
     isExecuting = true;
     setWorkflowStatus('Requesting R script from Gemini...', 'info');
     updateButtonState();
-    executionSection.hidden = true;
     executionLog.innerHTML = '';
 
     sendStageRequest('code', latestRequest, latestSummary)
@@ -288,7 +290,7 @@ function updateExecuteButtonState() {
         return;
     }
     const hasScript = !!lastGeneratedScript;
-    executeButton.disabled = !hasScript || isSubmitting || isExecuting;
+    executeButton.disabled = !hasScript;
 }
 
 function enableExecuteButton() {
@@ -297,10 +299,9 @@ function enableExecuteButton() {
 }
 
 function disableExecuteButton() {
-    lastGeneratedScript = lastGeneratedScript?.trim() || '';
     const executeButton = document.getElementById('executeScriptButton');
     if (executeButton) {
-        executeButton.disabled = true;
+        executeButton.disabled = false;
     }
 }
 
