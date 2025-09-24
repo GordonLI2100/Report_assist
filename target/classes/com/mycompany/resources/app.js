@@ -577,20 +577,35 @@ function handleProceedWithModification() {
         .then(scriptText => {
             lastGeneratedScript = scriptText;
             renderScript(scriptText);
-            return executeGeneratedScript(scriptText);
-        })
-        .then(result => {
-            if (result.success) {
-                setWorkflowStatus('Report updated successfully.', 'success');
-                reloadReportFrame();
-            } else {
-                setWorkflowStatus(`Script execution failed: ${result.message}`, 'error');
+            setWorkflowStatus('R script generated. Review and click Execute to run.', 'info');
+            // Show the execute button
+            const executeButton = document.createElement('button');
+            executeButton.id = 'executeScriptButton';
+            executeButton.className = 'primary-button';
+            executeButton.textContent = 'Execute R Script';
+            executeButton.style.marginTop = '10px';
+            executeButton.disabled = isExecuting;
+            
+            const executionSection = document.getElementById('executionSection');
+            const scriptOutput = document.getElementById('scriptOutput');
+            
+            // Remove any existing execute button
+            const existingButton = document.getElementById('executeScriptButton');
+            if (existingButton) {
+                existingButton.remove();
             }
-            renderExecutionLog(result);
+            
+            executionSection.querySelector('.execution-header').after(executeButton);
+            
+            executeButton.addEventListener('click', function() {
+                executeGeneratedScriptWithButton(scriptText);
+            });
+            
+            executionSection.hidden = false;
         })
         .catch(error => {
-            console.error('Modification failed:', error);
-            setWorkflowStatus(`Unable to apply modification: ${error.message}`, 'error');
+            console.error('Script generation failed:', error);
+            setWorkflowStatus(`Unable to generate script: ${error.message}`, 'error');
         })
         .finally(() => {
             isExecuting = false;
@@ -650,9 +665,16 @@ function renderSummary(summaryText) {
 }
 
 function renderScript(scriptText) {
-    if (!scriptOutput) return;
-    scriptOutput.textContent = scriptText || '# No script returned';
-    executionSection.hidden = false;
+    const scriptOutputElement = document.getElementById('scriptOutput');
+    if (!scriptOutputElement) return;
+    scriptOutputElement.textContent = scriptText || '# No script returned';
+    scriptOutputElement.className = 'language-r';
+    
+    // Ensure the execution section is visible
+    const executionSection = document.getElementById('executionSection');
+    if (executionSection) {
+        executionSection.hidden = false;
+    }
 }
 
 function renderExecutionLog(result) {
@@ -694,6 +716,11 @@ function updateButtonState() {
     }
     if (requestInput) {
         requestInput.disabled = isSubmitting;
+    }
+    // Update the execute script button if it exists
+    const executeButton = document.getElementById('executeScriptButton');
+    if (executeButton) {
+        executeButton.disabled = isSubmitting || isExecuting;
     }
 }
 
@@ -753,6 +780,32 @@ async function executeGeneratedScript(scriptText) {
     }
 
     return result;
+}
+
+async function executeGeneratedScriptWithButton(scriptText) {
+    const executeButton = document.getElementById('executeScriptButton');
+    if (!executeButton) return;
+    
+    const originalText = executeButton.textContent;
+    executeButton.textContent = 'Executing...';
+    executeButton.disabled = true;
+    
+    try {
+        const result = await executeGeneratedScript(scriptText);
+        if (result.success) {
+            setWorkflowStatus('Report updated successfully.', 'success');
+            reloadReportFrame();
+        } else {
+            setWorkflowStatus(`Script execution failed: ${result.message}`, 'error');
+        }
+        renderExecutionLog(result);
+    } catch (error) {
+        console.error('Script execution failed:', error);
+        setWorkflowStatus(`Execution error: ${error.message}`, 'error');
+    } finally {
+        executeButton.textContent = originalText;
+        executeButton.disabled = false;
+    }
 }
 
 function initializeReportFrameSizing() {
