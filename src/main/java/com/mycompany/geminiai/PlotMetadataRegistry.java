@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import com.mycompany.geminiai.ChatRequest.PlotCustomizationContext;
+
 /**
  * Provides lookups between report keys, image sources, and the R functions that produced them.
  * Mirrors the structure described in reference_docs.txt so the Java backend can align with the

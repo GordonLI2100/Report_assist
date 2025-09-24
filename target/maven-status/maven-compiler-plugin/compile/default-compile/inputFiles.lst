@@ -1,9 +1,7 @@
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/ChatRequest.java
-/Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/ChatStage.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/FrontEndServer.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/Geminiai.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/LangchainAssistantFactory.java
-/Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/PlotCustomizationContext.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/PlotMetadataRegistry.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/RScriptExecutor.java
 /Users/gordonli/NetBeansProjects/geminiai/src/main/java/com/mycompany/geminiai/SessionLogger.java

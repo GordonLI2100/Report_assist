@@ -274,16 +274,16 @@ public class FrontEndServer {
         String plotKey = extractJsonString(requestBody, "plotKey");
         String imageSource = extractJsonString(requestBody, "imageSource");
         String stageToken = extractJsonString(requestBody, "stage");
-        ChatStage stage = ChatStage.CODE;
+        ChatRequest.ChatStage stage = ChatRequest.ChatStage.CODE;
         if (stageToken != null) {
             try {
-                stage = ChatStage.valueOf(stageToken.trim().toUpperCase());
+                stage = ChatRequest.ChatStage.valueOf(stageToken.trim().toUpperCase());
             } catch (IllegalArgumentException ex) {
                 log("/api/chat unrecognised stage='" + stageToken + "', defaulting to CODE");
             }
         }
         String summaryText = extractJsonString(requestBody, "summary");
-        PlotCustomizationContext context = null;
+        ChatRequest.PlotCustomizationContext context = null;
         if ((plotKey != null && !plotKey.isBlank()) || (imageSource != null && !imageSource.isBlank())) {
             context = PLOT_REGISTRY.resolve(plotKey, imageSource).orElse(null);
             if (context != null && context.plotKey() == null && plotKey != null && !plotKey.isBlank()) {

@@ -22,6 +22,7 @@ rmdFile <- NULL
 # Keep helpers optional so AI hooks can surface extra context.
 REPORT_KEY_TO_PLOT_FUNC <- list(
   volcano = list(func = "PlotDiffVolcano", module = "differential_expr", helpers = c("logFC", "FDR")),
+  heatmap = list(func = "PlotOmicsHeatmap", module = "clustering", helpers = c("zscore", "palette")),
   gsea = list(func = "PlotGSEAEnrichment", module = "enrichment", helpers = c("barcode", "NES"))
 )
 
@@ -134,6 +135,7 @@ PrepareHTMLReport <- function(usrName = "Demo User", dataName = "iris", reportUr
 
   # Sections (mirror original style, but with local dummy assets)
   CreateVolcanoDoc(reportUrl)
+  CreateHeatmapDoc(reportUrl)
   CreateScatterDoc(reportUrl)
   CreateGSEADoc(reportUrl)
   CreateUpSetDoc(reportUrl)
@@ -195,6 +197,7 @@ InitAnalOverview <- function(){
     "This dummy report mirrors the structure of the production report but uses only built-in datasets (iris, mtcars) to generate figures locally.",
     "",
     "- Volcano Plot (simulated)",
+    "- Heatmap",
     "- Dimension Reduction (PCA)",
     "- GSEA Heatmap (simulated)",
     "- UpSet-style Intersections (simulated)",
@@ -238,6 +241,12 @@ GenerateDummyAssets <- function(){
     ggplot2::labs(title = "Dummy Volcano", x = "log2 Fold Change", y = "-log10 p-value") +
     ggplot2::theme_minimal()
   ggplot2::ggsave(p("volcano.png"), g_vol, width = 6, height = 4, dpi = 150)
+
+  # 2) Heatmap (iris measurements)
+  mat <- as.matrix(scale(iris[,1:4]))
+  png(p("heatmap.png"), width = 1200, height = 900, res = 150)
+  heatmap(mat, Rowv = NA, Colv = NA, scale = "none", col = heat.colors(50))
+  dev.off()
 
   # 3) PCA scatter (iris)
   pc <- prcomp(iris[,1:4], center = TRUE, scale. = TRUE)
@@ -295,6 +304,7 @@ GenerateDummyAssets <- function(){
   list(
     reportSet = list(
       volcano = p("volcano.png"),
+      heatmap = p("heatmap.png"),
       scatter = p("pca.png"),
       gsea = p("gsea.png"),
       barcode = p("barcode.png"),
@@ -330,13 +340,57 @@ CreateVolcanoDoc <- function(link){
     "",
     "Volcano plot (simulated with random data) shows effect size vs significance.",
     "",
-    sprintf("```{r fig.align='center', fig.cap='Figure %d: Volcano Plot', out.width='%s' }", getFigCount(), getFigWidth("90%")),
+    sprintf("```{r fig.align='center', fig.cap='Figure %d: Volcano Plot', out.width='%s'}", getFigCount(), getFigWidth("90%")),
     sprintf("knitr::include_graphics('%s')", imgSet$reportSet$volcano),
+    # Add code to highlight significant features
+    "```",
+    "",
+    "```{r highlight_volcano, fig.height=6, fig.width=8, fig.cap='Highlighted Volcano Plot'}",
+    "library(ggplot2)",
+    "df_vol <- data.frame(",
+    "  logFC = rnorm(400, sd = 1.2),",
+    "  negLogP = -log10(runif(400, min = 1e-6, max = 1))",
+    ")",
+    "df_vol$sig <- with(df_vol, negLogP > 1.3 & abs(logFC) > 1)",
+    "significant_genes <- subset(df_vol, sig == TRUE)",
+    "ggplot(df_vol, aes(logFC, negLogP)) +",
+    "  geom_point(aes(alpha = sig), size = 1.2) +",
+    "  geom_vline(xintercept = c(-1,1), linetype = 2) +",
+    "  geom_hline(yintercept = 1.3, linetype = 2) +",
+    "  geom_point(data = significant_genes, aes(logFC, negLogP), color = 'red', size = 2) +", # Highlight significant genes
+    "  labs(title = 'Volcano Plot with Highlighted Significant Features', x = 'log2 Fold Change', y = '-log10 p-value') +",
+    "  theme_minimal()",
     "```",
     ""
   )
   cat(descr, file = rmdFile, sep = "\n")
   createEnrichmentTable(imgSet, "volcano")
+}
+
+CreateHeatmapDoc <- function(link){
+  imgSet <- readSet(imgSet, "imgSet")
+  if (is.null(imgSet$reportSet$heatmap)) return()
+  ai_payload <- expose_plot_metadata("heatmap", imgSet$reportSet$heatmap)
+  if (!is.null(ai_payload)) {
+    # Placeholder: forward ai_payload to external AI customization service.
+    if (is.null(imgSet$aiMetadata)) {
+      imgSet$aiMetadata <- list()
+    }
+    imgSet$aiMetadata[["heatmap"]] <- ai_payload
+    saveSet(imgSet, "imgSet")
+  }
+  descr <- c(
+    getLiveLinks(link, name = "Heatmap", analNavi = "heatmap"),
+    "",
+    "Heatmap of standardized iris features (rows: samples, cols: features).",
+    "",
+    sprintf("```{r fig.align='center', fig.cap='Figure %d: Heatmap', out.width='%s' }", getFigCount(), getFigWidth("85%")),
+    sprintf("knitr::include_graphics('%s')", imgSet$reportSet$heatmap),
+    "```",
+    ""
+  )
+  cat(descr, file = rmdFile, sep = "\n")
+  createEnrichmentTable(imgSet, "heatmap")
 }
 
 CreateScatterDoc <- function(link){
