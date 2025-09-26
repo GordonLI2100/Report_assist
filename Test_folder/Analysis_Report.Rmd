@@ -1,0 +1,118 @@
+---
+title: "Transcriptomics Data Analysis (Dummy)"
+author: "ExpressAnalyst Pro User: Demo User"
+date: "2025-09-24"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    css: "report_assets/rmd_style.css"
+---
+
+**Completed**: `r date()`
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+```
+
+## 4. Visual Analytics
+
+This dummy report mirrors the structure of the production report but uses only built-in datasets (iris, mtcars) to generate figures locally.
+
+- Volcano Plot (simulated)
+- Heatmap
+- Dimension Reduction (PCA)
+- GSEA Heatmap (simulated)
+- UpSet-style Intersections (simulated)
+- Enrichment Network (toy graph)
+- Ridgeline-style Distributions (faceted densities)
+
+### Volcano Plot
+<div style='text-align:right'><a href='http://localhost&analNavi=volcano' target='_top'>Live Link</a></div>
+
+Volcano plot (simulated with random data) shows effect size vs significance.
+
+```{r fig.align='center', fig.cap='Figure 1: Volcano Plot', out.width='90%' }
+knitr::include_graphics('report_assets/volcano.png')
+```
+
+```{r}
+imgSet <- readSet(imgSet, "imgSet")
+knitr::kable(imgSet$enrTables[["volcano"]][["table"]], caption = 'Table 1: Dummy enrichment results (DummyLib)')
+```
+
+### Heatmap
+<div style='text-align:right'><a href='http://localhost&analNavi=heatmap' target='_top'>Live Link</a></div>
+
+Heatmap of standardized iris features (rows: samples, cols: features).
+
+```{r fig.align='center', fig.cap='Figure 2: Heatmap', out.width='85%' }
+knitr::include_graphics('report_assets/heatmap.png')
+```
+
+```{r}
+imgSet <- readSet(imgSet, "imgSet")
+knitr::kable(imgSet$enrTables[["heatmap"]][["table"]], caption = 'Table 2: Dummy enrichment results (DummyLib)')
+```
+
+### Linear Dimensionality Reduction (PCA)
+<div style='text-align:right'><a href='http://localhost&analNavi=scatter' target='_top'>Live Link</a></div>
+
+PCA of iris dataset.
+
+```{r fig.align='center', fig.cap='Figure 3: PCA Scatter', out.width='90%' }
+knitr::include_graphics('report_assets/pca.png')
+```
+
+### GSEA Heatmap
+<div style='text-align:right'><a href='http://localhost&analNavi=gsea' target='_top'>Live Link</a></div>
+
+The barcode and heatmap below are simulated for: `Dummy Pathway`.
+
+<div style='display:flex; gap:10px; align-items:stretch'>
+<div style='flex:1'><img src='report_assets/barcode.png' style='width:100%'/></div>
+<div style='flex:2'><img src='report_assets/gsea.png' style='width:100%'/></div>
+</div>
+<p class='caption'>Figure 4: Barcode and GSEA Heatmap</p>
+
+### UpSet Diagram (simulated)
+<div style='text-align:right'><a href='http://localhost&analNavi=upset' target='_top'>Live Link</a></div>
+
+A simple intersection-size chart is used as a placeholder for an UpSet diagram.
+```{r fig.align='center', fig.cap='Figure 5: Intersections', out.width='90%' }
+knitr::include_graphics('report_assets/upset.png')
+```
+
+### Enrichment Network (toy)
+<div style='text-align:right'><a href='http://localhost&analNavi=network' target='_top'>Live Link</a></div>
+
+Toy preferential-attachment graph plotted with igraph.
+```{r fig.align='center', fig.cap='Figure 6: Toy Network', out.width='90%' }
+knitr::include_graphics('report_assets/network.png')
+```
+
+### Ridgeline-style
+<div style='text-align:right'><a href='http://localhost&analNavi=ridgeline' target='_top'>Live Link</a></div>
+
+Faceted density plots emulate ridgeline visualization using only ggplot2.
+```{r fig.align='center', fig.cap='Figure 7: Faceted Densities', out.width='90%' }
+knitr::include_graphics('report_assets/ridgeline.png')
+```
+
+## Metadata
+
+- Total rows shown: `6`
+- Columns: `Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species`
+
+```{r}
+paramSet <- readSet(paramSet, "paramSet")
+meta_df <- paramSet$dataSet$meta.info
+knitr::kable(head(meta_df, 10), caption = 'Table 1: Example Metadata')
+```
+
+
+---
+
+
+The report was generated on `r date()` with OS: `r Sys.info()['sysname']`
+
